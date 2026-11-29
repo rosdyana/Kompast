@@ -126,6 +126,23 @@
     "saveFailed": "Couldn't update the checklist",
     "cardBadge": "Checklist: {{done}} of {{total}} done"
   },
+  "links": {
+    "heading": "Linked work items",
+    "blocks": "blocks",
+    "isBlockedBy": "is blocked by",
+    "relatesTo": "relates to",
+    "duplicates": "duplicates",
+    "isDuplicatedBy": "is duplicated by",
+    "clones": "clones",
+    "isClonedBy": "is cloned by",
+    "add": "Link issue",
+    "searchPlaceholder": "Search issues by key or title",
+    "noResults": "No matching issues",
+    "empty": "No linked work items",
+    "remove": "Remove link",
+    "relation": "Relation",
+    "failed": "Couldn't update links"
+  },
   "addReaction": "Add reaction",
   "reactedBy": "Reacted by {{names}}",
   "reactedByCount_one": "{{count}} person reacted",

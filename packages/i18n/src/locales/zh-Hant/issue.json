@@ -126,6 +126,23 @@
     "saveFailed": "無法更新檢查清單",
     "cardBadge": "檢查清單：已完成 {{done}} / {{total}}"
   },
+  "links": {
+    "heading": "關聯工作項目",
+    "blocks": "阻擋",
+    "isBlockedBy": "被阻擋於",
+    "relatesTo": "相關於",
+    "duplicates": "重複",
+    "isDuplicatedBy": "被重複",
+    "clones": "複製",
+    "isClonedBy": "被複製",
+    "add": "關聯議題",
+    "searchPlaceholder": "依代號或標題搜尋議題",
+    "noResults": "沒有符合的議題",
+    "empty": "尚無關聯工作項目",
+    "remove": "移除關聯",
+    "relation": "關聯類型",
+    "failed": "無法更新關聯"
+  },
   "addReaction": "新增回應",
   "reactedBy": "由 {{names}} 回應",
   "reactedByCount_one": "{{count}} 人回應",

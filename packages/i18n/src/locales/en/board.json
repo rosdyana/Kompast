@@ -624,7 +624,10 @@
     "goToBacklog": "Go to backlog",
     "clearFilters": "Clear filters",
     "dropHere": "Drop here",
-    "moreBelow": "{{count}} more"
+    "moreBelow": "{{count}} more",
+    "issueTypeLabel": "Issue type",
+    "cellCount_one": "{{count}} card in {{column}}",
+    "cellCount_other": "{{count}} cards in {{column}}"
   },
   "settingsTab": {
     "columnsHeading": "Kanban columns",

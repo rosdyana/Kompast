@@ -12,6 +12,7 @@ import {
   listComments,
   listAttachments,
   listChecklistItems,
+  listIssueLinksDetailed,
   listCandidateEpics,
   listIssuePropertyDefinitions,
   listPriorityLevels,
@@ -65,7 +66,7 @@ export const getIssueDetailFn = createServerFn({ method: "GET" })
         .where(and(eq(schema.issue.projectId, project.id), eq(schema.issue.keySeq, data.issueKeySeq)));
       if (!issue) throw notFound();
 
-      const [type, status, comments, history, attachments, checklist] = await Promise.all([
+      const [type, status, comments, history, attachments, checklist, links] = await Promise.all([
         tx.select().from(schema.issueType).where(eq(schema.issueType.id, issue.typeId)).then((r) => r[0]),
         tx.select().from(schema.workflowStatus).where(eq(schema.workflowStatus.id, issue.statusId)).then((r) => r[0]),
         listComments(tx, issue.id),
@@ -77,6 +78,7 @@ export const getIssueDetailFn = createServerFn({ method: "GET" })
           .limit(30),
         listAttachments(tx, issue.id),
         listChecklistItems(tx, issue.id),
+        listIssueLinksDetailed(tx, issue.id),
       ]);
 
       // Reactors' names feed the chip tooltips, so their ids join the user lookup below.
@@ -198,6 +200,7 @@ export const getIssueDetailFn = createServerFn({ method: "GET" })
         allTypes,
         attachments,
         checklist,
+        links,
         propertyDefinitions,
         orgMembers,
         priorityLevels,

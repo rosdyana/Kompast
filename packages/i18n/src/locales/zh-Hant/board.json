@@ -615,7 +615,10 @@
     "goToBacklog": "前往待辦清單",
     "clearFilters": "清除篩選",
     "dropHere": "放置於此",
-    "moreBelow": "還有 {{count}} 張"
+    "moreBelow": "還有 {{count}} 張",
+    "issueTypeLabel": "議題類型",
+    "cellCount_one": "{{column}} 中有 {{count}} 張卡片",
+    "cellCount_other": "{{column}} 中有 {{count}} 張卡片"
   },
   "settingsTab": {
     "columnsHeading": "看板欄位",

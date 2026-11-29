@@ -233,6 +233,7 @@ describe("/api/mcp", () => {
         "list_issue_comments",
         "set_issue_property",
         "link_issues",
+        "unlink_issues",
         "log_work",
         "list_worklogs",
         "list_attachments",
@@ -385,6 +386,9 @@ describe("/api/mcp", () => {
 
     const inward = await callOk(token, "get_issue", { issueKey: b.key });
     expect(inward.issueLinks).toEqual([expect.objectContaining({ direction: "inward", issueKey: a.key })]);
+
+    await callOk(token, "unlink_issues", { linkId: issue.issueLinks[0].id });
+    expect((await callOk(token, "get_issue", { issueKey: a.key })).issueLinks).toEqual([]);
 
     const worklogs = await callOk(token, "list_worklogs", { issueKey: a.key });
     expect(worklogs).toEqual([expect.objectContaining({ seconds: 1800, note: "pairing", userId })]);

@@ -19,6 +19,7 @@ import {
   paragraphDoc,
   linkIssues,
   listIssueLinks,
+  unlinkIssue,
   logWork,
   listWorklogs,
   setWatching,
@@ -938,10 +939,18 @@ export function buildMcpServer(ctx: ApiAuthContext) {
             resolveIssue(tx, ctx.organizationId, args.fromIssueKey),
             resolveIssue(tx, ctx.organizationId, args.toIssueKey),
           ]);
-          if (from.id === to.id) throw new ApiError(400, "Bad Request", "An issue can't be linked to itself");
           return linkIssues(tx, { fromIssueId: from.id, toIssueId: to.id, type: args.type });
         }),
       )(),
+  );
+
+  server.registerTool(
+    "unlink_issues",
+    {
+      description: "Remove an issue↔issue link by its id (the `id` of an entry in get_issue's issueLinks).",
+      inputSchema: { linkId: z.string().min(1) },
+    },
+    (args) => tool(ctx, "issues:write", () => withAuthorizedTenant(ctx, (tx) => unlinkIssue(tx, args.linkId)))(),
   );
 
   server.registerTool(

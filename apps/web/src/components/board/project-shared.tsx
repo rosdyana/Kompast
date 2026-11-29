@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IssueTypeIcon, type IssueTypeLike } from "@kompast/ui/IssueTypeIcon";
+import { SelectMenu } from "@kompast/ui/SelectMenu";
 import { useTranslation, type SupportedLocale } from "@kompast/i18n";
 import type { getProjectBoardFn } from "@/lib/server-fns/projects";
 import { listWorkflowStatusesFn } from "@/lib/server-fns/board-columns";
@@ -21,6 +23,61 @@ export function formatShortDate(value: Date | string | null | undefined, locale:
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
+}
+
+/** Compact type chip for quick-add forms: shows the current type, opens a SelectMenu of standard types. */
+export function IssueTypePicker({
+  types,
+  value,
+  onChange,
+  onOpenChange,
+  ariaLabel,
+}: {
+  types: Array<IssueTypeLike & { id: string }>;
+  value: string;
+  onChange: (id: string) => void;
+  onOpenChange?: (open: boolean) => void;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const current = types.find((tp) => tp.id === value);
+  const options = types.map((tp) => ({ value: tp.id, label: tp.name, icon: <IssueTypeIcon type={tp} size={16} /> }));
+  function setMenuOpen(next: boolean) {
+    setOpen(next);
+    onOpenChange?.(next);
+  }
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-label={ariaLabel}
+        title={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        // Keeps focus where it is: a host input (the backlog create row) must not blur and close when the chip is clicked.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setMenuOpen(!open)}
+        className="inline-flex h-6 min-w-0 max-w-[170px] items-center gap-1.5 rounded-[6px] px-1.5 text-[12.5px] text-text-2 hover:bg-surface-3 hover:text-text"
+      >
+        <IssueTypeIcon type={current} size={14} />
+        <span className="truncate">{current?.name}</span>
+      </button>
+      <SelectMenu open={open} onClose={() => setMenuOpen(false)} anchorRef={ref} width={200} options={options} value={value} onSelect={onChange} />
+    </>
+  );
+}
+
+/** Issue types a person can create directly: not sub-tasks and not the epic-level (hierarchy 0) type. */
+export function standardIssueTypes<T extends { isSubtask: boolean; hierarchyLevel: number }>(types: T[]): T[] {
+  return types.filter((tp) => !tp.isSubtask && tp.hierarchyLevel !== 0);
+}
+
+/** Default for quick-add: "Task" when the workspace has one, otherwise the first standard type. */
+export function pickDefaultIssueType<T extends { name: string; isSubtask: boolean; hierarchyLevel: number }>(types: T[]): T | undefined {
+  const standard = standardIssueTypes(types);
+  return standard.find((tp) => tp.name.toLowerCase() === "task") ?? standard[0];
 }
 
 /** Whole days from now until `end` (negative once past). */
