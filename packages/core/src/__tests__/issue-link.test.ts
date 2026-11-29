@@ -100,7 +100,7 @@ describe("issue links", () => {
     await withAuthorizedTenant(ctx, (tx) => linkIssues(tx, { fromIssueId: issueAId, toIssueId: issueBId, type: "blocks" }));
 
     const fromA = await withAuthorizedTenant(ctx, (tx) => listIssueLinksDetailed(tx, issueAId));
-    expect(fromA).toMatchObject([{ type: "blocks", direction: "outward", issue: { id: issueBId, title: "Issue B", projectKey: "ilnk" } }]);
+    expect(fromA).toMatchObject([{ type: "blocks", direction: "outward", issue: { id: issueBId, title: "Issue B", projectKey: "ILNK" } }]);
     const fromB = await withAuthorizedTenant(ctx, (tx) => listIssueLinksDetailed(tx, issueBId));
     expect(fromB).toMatchObject([{ type: "blocks", direction: "inward", issue: { id: issueAId } }]);
 
