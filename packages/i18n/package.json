@@ -10,10 +10,10 @@
     "react": "^19.0.0"
   },
   "dependencies": {
-    "i18next": "^27.2.1"
+    "i18next": "^27.2.9"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "typescript": "^7.0.2"
   },
   "scripts": {
