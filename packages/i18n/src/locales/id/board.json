@@ -616,7 +616,10 @@
     "goToBacklog": "Ke backlog",
     "clearFilters": "Hapus filter",
     "dropHere": "Letakkan di sini",
-    "moreBelow": "{{count}} lagi"
+    "moreBelow": "{{count}} lagi",
+    "issueTypeLabel": "Jenis issue",
+    "cellCount_one": "{{count}} kartu di {{column}}",
+    "cellCount_other": "{{count}} kartu di {{column}}"
   },
   "settingsTab": {
     "columnsHeading": "Kolom kanban",

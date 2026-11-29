@@ -25,7 +25,7 @@ import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { IssueChecklist, type ChecklistSummary } from "@/components/issues/IssueChecklist";
 import { cn } from "@/lib/cn";
 import { FadeScroller } from "./FadeScroller";
-import { compareAssigneeGroups, daysUntil, formatShortDate, useIntlLocale, useProjectLookups, useSuppressClickAfterDrag, type BoardData, type BoardIssue } from "./project-shared";
+import { compareAssigneeGroups, daysUntil, formatShortDate, IssueTypePicker, pickDefaultIssueType, standardIssueTypes, useIntlLocale, useProjectLookups, useSuppressClickAfterDrag, type BoardData, type BoardIssue } from "./project-shared";
 
 /** Sentinel swimlane key for issues with no assignee — never a real assigneeId (nanoids never start with "__"). */
 const UNASSIGNED_SWIMLANE = "__unassigned__";
@@ -71,6 +71,9 @@ interface AddIssueProps {
   onSubmitAddIssue: () => void;
   onCancelAddIssue: () => void;
   addIssueError: string | null;
+  issueTypeOptions: Array<{ id: string; name: string; color?: string | null; hierarchyLevel?: number | null; isSubtask?: boolean | null }>;
+  newIssueTypeId: string;
+  onNewIssueTypeChange: (id: string) => void;
 }
 
 export function KanbanBoard({ data }: { data: BoardData }) {
@@ -141,19 +144,23 @@ export function KanbanBoard({ data }: { data: BoardData }) {
   // packages/core/src/sprint.ts): create with sprintId set and it lands in the
   // right column on its own. In swimlane mode the lane key pre-assigns it,
   // the same way Jira's per-swimlane "+ Create issue" does.
-  const defaultType = data.issueTypes.find((tp) => !tp.isSubtask && tp.hierarchyLevel !== 0);
+  const defaultType = pickDefaultIssueType(data.issueTypes);
+  const issueTypeOptions = standardIssueTypes(data.issueTypes);
   const [addingIssueTarget, setAddingIssueTarget] = useState<string | null>(null);
   const [newBoardIssueTitle, setNewBoardIssueTitle] = useState("");
+  const [newBoardIssueTypeId, setNewBoardIssueTypeId] = useState(defaultType?.id ?? "");
   const [addBoardIssueError, setAddBoardIssueError] = useState<string | null>(null);
+  // Falls back to the default when the remembered pick is no longer a standard type.
+  const boardIssueType = issueTypeOptions.find((tp) => tp.id === newBoardIssueTypeId) ?? defaultType;
 
   async function submitBoardIssue() {
-    if (!newBoardIssueTitle.trim() || !defaultType || !data.activeSprint || addingIssueTarget === null) return;
+    if (!newBoardIssueTitle.trim() || !boardIssueType || !data.activeSprint || addingIssueTarget === null) return;
     setPending(true);
     setAddBoardIssueError(null);
     try {
       const assigneeId = addingIssueTarget === FLAT_BOARD_TARGET || addingIssueTarget === UNASSIGNED_SWIMLANE ? undefined : addingIssueTarget;
       await createIssueFn({
-        data: { projectId: data.project.id, typeId: defaultType.id, title: newBoardIssueTitle.trim(), assigneeId, sprintId: data.activeSprint.id },
+        data: { projectId: data.project.id, typeId: boardIssueType.id, title: newBoardIssueTitle.trim(), assigneeId, sprintId: data.activeSprint.id },
       });
       setNewBoardIssueTitle("");
       await router.invalidate();
@@ -403,6 +410,9 @@ export function KanbanBoard({ data }: { data: BoardData }) {
       setNewBoardIssueTitle("");
     },
     addIssueError: addBoardIssueError,
+    issueTypeOptions,
+    newIssueTypeId: boardIssueType?.id ?? "",
+    onNewIssueTypeChange: setNewBoardIssueTypeId,
   };
   const activeIssue = activeDragId ? allSprintIssues.find((i) => i.id === activeDragId) : undefined;
 
@@ -712,13 +722,21 @@ function ColumnCell({
               className="w-full resize-none bg-transparent text-[14px] leading-snug outline-none"
             />
             {addProps.addIssueError && <p className="type-small text-danger">{addProps.addIssueError}</p>}
-            <div className="flex justify-end gap-1.5">
-              <Button variant="ghost" size="xs" onClick={addProps.onCancelAddIssue}>
-                {t("cancel")}
-              </Button>
-              <Button variant="primary" size="xs" onClick={addProps.onSubmitAddIssue} disabled={!addProps.newIssueTitle.trim()}>
-                {t("boardView.addIssueButton")}
-              </Button>
+            <div className="flex items-center justify-between gap-1.5">
+              <IssueTypePicker
+                types={addProps.issueTypeOptions}
+                value={addProps.newIssueTypeId}
+                onChange={addProps.onNewIssueTypeChange}
+                ariaLabel={t("boardView.issueTypeLabel")}
+              />
+              <div className="flex gap-1.5">
+                <Button variant="ghost" size="xs" onClick={addProps.onCancelAddIssue}>
+                  {t("cancel")}
+                </Button>
+                <Button variant="primary" size="xs" onClick={addProps.onSubmitAddIssue} disabled={!addProps.newIssueTitle.trim()}>
+                  {t("boardView.addIssueButton")}
+                </Button>
+              </div>
             </div>
           </div>
         ) : (
@@ -790,7 +808,9 @@ function SwimlaneBoard({
         ))}
       </div>
       {swimlanes.map((lane) => {
-        const count = columns.reduce((sum, col) => sum + col.issues.filter((i) => assigneeSwimlaneKey(i) === lane.key).length, 0);
+        // The lane's cards per column, computed once: the lane count, the fullest-cell cap and each cell's body all read it.
+        const cells = columns.map((col) => ({ col, issues: col.issues.filter((i) => assigneeSwimlaneKey(i) === lane.key) }));
+        const count = cells.reduce((sum, c) => sum + c.issues.length, 0);
         const isCollapsed = collapsedLanes.has(lane.key);
         return (
           <div key={lane.key} className="flex flex-col gap-1.5">
@@ -815,15 +835,23 @@ function SwimlaneBoard({
             {!isCollapsed && (
               <LaneCells
                 maxCards={maxCardsPerLane}
-                fullestCell={Math.max(0, ...columns.map((col) => col.issues.filter((i) => assigneeSwimlaneKey(i) === lane.key).length))}
+                fullestCell={Math.max(0, ...cells.map((c) => c.issues.length))}
                 label={lane.label}
               >
-                {columns.map((col, index) => (
+                {cells.map(({ col, issues }, index) => (
                   <div key={col.id} data-lane-cell className="flex w-[280px] flex-none flex-col rounded-[10px] bg-surface-2">
+                    {/* Full cell count, not truncated by the lane cap. Sits above the scroller, so LaneCells adds its height to the cap. */}
+                    <div
+                      data-lane-count
+                      className={cn("flex h-6 items-center justify-end px-2.5 pt-1 text-[12px] font-semibold tabular-nums", issues.length === 0 ? "text-text-3/60" : "text-text-3")}
+                      aria-label={t("boardView.cellCount", { count: issues.length, column: col.name })}
+                    >
+                      {issues.length}
+                    </div>
                     <FadeScroller className="flex-1" scrollClassName="p-2">
                       <ColumnCell
                         droppableId={`${col.id}::${lane.key}`}
-                        issues={col.issues.filter((i) => assigneeSwimlaneKey(i) === lane.key)}
+                        issues={issues}
                         columnId={col.id}
                         swimlaneKey={lane.key}
                         cardCommon={cardCommon}
@@ -872,7 +900,9 @@ function LaneCells({ maxCards, fullestCell, label, children }: { maxCards: numbe
         if (nth) height = Math.max(height, nth.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop);
       }
       // + the scroller's bottom padding (p-2), so the last visible card isn't flush against the edge.
-      if (height > 0) setMaxHeight(Math.ceil(height + 8));
+      // + the per-cell count header that sits above each scroller inside the same cell.
+      const headerHeight = row.querySelector<HTMLElement>("[data-lane-count]")?.offsetHeight ?? 0;
+      if (height > 0) setMaxHeight(Math.ceil(height + 8 + headerHeight));
     };
     measure();
     // Card heights change with edits, fonts loading and title wrapping; re-measure when a cell's content resizes.

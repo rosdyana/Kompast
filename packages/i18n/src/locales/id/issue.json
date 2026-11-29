@@ -126,6 +126,23 @@
     "saveFailed": "Gagal memperbarui checklist",
     "cardBadge": "Checklist: {{done}} dari {{total}} selesai"
   },
+  "links": {
+    "heading": "Item terkait",
+    "blocks": "memblokir",
+    "isBlockedBy": "diblokir oleh",
+    "relatesTo": "terkait dengan",
+    "duplicates": "menduplikasi",
+    "isDuplicatedBy": "diduplikasi oleh",
+    "clones": "mengkloning",
+    "isClonedBy": "dikloning oleh",
+    "add": "Tautkan issue",
+    "searchPlaceholder": "Cari issue berdasarkan kunci atau judul",
+    "noResults": "Tidak ada issue yang cocok",
+    "empty": "Belum ada item terkait",
+    "remove": "Hapus tautan",
+    "relation": "Relasi",
+    "failed": "Tidak dapat memperbarui tautan"
+  },
   "addReaction": "Tambahkan reaksi",
   "reactedBy": "Direaksi oleh {{names}}",
   "reactedByCount_one": "{{count}} orang bereaksi",

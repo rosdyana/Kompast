@@ -55,6 +55,7 @@ import { CommentThread } from "@/components/issues/CommentThread";
 import { HistoryTimeline } from "@/components/issues/HistoryTimeline";
 import { Attachments } from "@/components/issues/Attachments";
 import { ChildIssues } from "@/components/issues/ChildIssues";
+import { IssueLinks } from "@/components/issues/IssueLinks";
 import { DetailRow, EmptyValue, InlineDate, InlineInput, InlineMultiPicker, InlinePicker, LabelsEditor } from "@/components/issues/DetailFields";
 import { fullDateTime, intlLocaleOf, relativeTime, shortDate, toDateInput } from "@/components/issues/time";
 import { ProjectIcon } from "@/components/shell/ProjectIcon";
@@ -364,6 +365,10 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
               />
             </Section>
           )}
+
+          <Section title={data.links.length ? `${t("links.heading")} · ${data.links.length}` : t("links.heading")}>
+            <IssueLinks issueId={data.issue.id} links={data.links} />
+          </Section>
 
           {(data.attachments.length > 0 || uploading.length > 0) && (
             <Section title={`${t("attachmentsHeading")} · ${data.attachments.length}`}>

@@ -39,7 +39,8 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - Kanban boards with configurable sprint cycles and assignee swimlanes.
 - Stuck-card highlighting: set "stuck after N days" on a column and cards that have sat in that status longer get an amber badge.
 - Sprint table with inline editing and multi-column sort.
-- Per-issue checklists, worklogs, issue links and watchers.
+- Per-issue checklists, worklogs, issue links and watchers. The issue page's "Linked work items" section lists links by relation (blocks / is blocked by, relates to, duplicates, clones) and adds or removes them.
+- The inline "+ Add issue" on the board and backlog has an issue-type picker (defaults to Task), and assignee swimlanes show a card count in every status cell.
 - Burndown and cumulative-flow reports, velocity history and an epic roadmap.
 
 ### Automation

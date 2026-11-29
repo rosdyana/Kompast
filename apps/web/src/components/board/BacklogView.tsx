@@ -15,7 +15,7 @@ import { ChevronRight, Filter, GripVertical, MoreHorizontal, Plus, Sparkles, Tra
 import { Button, IconButton } from "@kompast/ui/Button";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
 import { Badge } from "@kompast/ui/Badge";
-import { IssueTypeIcon } from "@kompast/ui/IssueTypeIcon";
+import { IssueTypeIcon, type IssueTypeLike } from "@kompast/ui/IssueTypeIcon";
 import { Popover } from "@kompast/ui/Popover";
 import { MenuItem, MenuLabel, MenuList, MenuSeparator } from "@kompast/ui/Menu";
 import { SelectMenu } from "@kompast/ui/SelectMenu";
@@ -45,6 +45,9 @@ import { AssigneePicker, PointsPill, PriorityPicker, StatusPicker } from "./Issu
 import {
   daysUntil,
   formatShortDate,
+  IssueTypePicker,
+  pickDefaultIssueType,
+  standardIssueTypes,
   useIntlLocale,
   useProjectLookups,
   useSuppressClickAfterDrag,
@@ -115,7 +118,8 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
   const typesById = useMemo(() => new Map(data.issueTypes.map((tp) => [tp.id, tp])), [data.issueTypes]);
   const epicsById = useMemo(() => new Map(data.candidateEpics.map((e) => [e.id, e])), [data.candidateEpics]);
   const priorityLevels = useMemo(() => [...data.priorityLevels].sort((a, b) => a.order - b.order), [data.priorityLevels]);
-  const defaultType = data.issueTypes.find((tp) => !tp.isSubtask && tp.hierarchyLevel !== 0);
+  const defaultType = pickDefaultIssueType(data.issueTypes);
+  const standardTypes = standardIssueTypes(data.issueTypes);
 
   async function refresh() {
     const id = ++refreshId.current;
@@ -219,11 +223,11 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
     }
   }
 
-  async function createInContainer(container: string, title: string) {
-    if (!defaultType) return;
+  async function createInContainer(container: string, title: string, typeId: string) {
+    if (!typeId) return;
     await mutate(null, async () => {
       const created = await createIssueFn({
-        data: { projectId, typeId: defaultType.id, title, sprintId: container === BACKLOG ? undefined : container },
+        data: { projectId, typeId, title, sprintId: container === BACKLOG ? undefined : container },
       });
       toast.show({ title: t("backlog.createdToast", { key: `${projectKey}-${created.keySeq}` }), description: title });
     });
@@ -419,7 +423,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
                   disabled={pending > 0}
                 />
               }
-              footer={<CreateRow onCreate={(title) => createInContainer(sprint.id, title)} disabled={!defaultType} />}
+              footer={<CreateRow onCreate={(title, typeId) => createInContainer(sprint.id, title, typeId)} disabled={!defaultType} types={standardTypes} defaultTypeId={defaultType?.id ?? ""} />}
             >
               {aiFor === sprint.id && (
                 <div className="mx-3 mb-2 rounded-[8px] border border-border bg-surface-2 px-3 py-2.5">
@@ -467,7 +471,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
               </Button>
             </div>
           }
-          footer={<CreateRow onCreate={(title) => createInContainer(BACKLOG, title)} disabled={!defaultType} />}
+          footer={<CreateRow onCreate={(title, typeId) => createInContainer(BACKLOG, title, typeId)} disabled={!defaultType} types={standardTypes} defaultTypeId={defaultType?.id ?? ""} />}
         >
           <RowList
             rows={(lists[BACKLOG] ?? []).filter(filterRow)}
@@ -844,18 +848,33 @@ function IssueRow({ row, projectKey, teamId, typesById, epicsById, priorityLevel
   );
 }
 
-function CreateRow({ onCreate, disabled }: { onCreate: (title: string) => Promise<void>; disabled?: boolean }) {
+function CreateRow({
+  onCreate,
+  disabled,
+  types,
+  defaultTypeId,
+}: {
+  onCreate: (title: string, typeId: string) => Promise<void>;
+  disabled?: boolean;
+  types: Array<IssueTypeLike & { id: string }>;
+  defaultTypeId: string;
+}) {
   const { t } = useTranslation("board");
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  // The chosen type persists across consecutive creates; it falls back to the default if it's no longer a standard type.
+  const [chosenTypeId, setChosenTypeId] = useState(defaultTypeId);
+  const typeId = types.some((tp) => tp.id === chosenTypeId) ? chosenTypeId : defaultTypeId;
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   async function submit() {
     const v = value.trim();
     if (!v) return;
     setBusy(true);
     try {
-      await onCreate(v);
+      await onCreate(v, typeId);
       setValue("");
     } finally {
       setBusy(false);
@@ -877,6 +896,7 @@ function CreateRow({ onCreate, disabled }: { onCreate: (title: string) => Promis
   return (
     <div className="mx-3 mt-1 flex items-center gap-2">
       <input
+        ref={inputRef}
         autoFocus
         value={value}
         disabled={busy}
@@ -888,9 +908,21 @@ function CreateRow({ onCreate, disabled }: { onCreate: (title: string) => Promis
             setValue("");
           }
         }}
-        onBlur={() => !value.trim() && setOpen(false)}
+        // While the type menu is open the input is only blurred by the menu taking focus, so don't close the row then.
+        onBlur={() => !value.trim() && !typeMenuOpen && setOpen(false)}
         placeholder={t("backlog.createIssuePlaceholder")}
-        className="kp-input h-9"
+        className="kp-input h-9 min-w-0 flex-1"
+      />
+      <IssueTypePicker
+        types={types}
+        value={typeId}
+        onChange={setChosenTypeId}
+        onOpenChange={(next) => {
+          setTypeMenuOpen(next);
+          // Hand focus back to the title box once the menu closes, so typing can continue.
+          if (!next) inputRef.current?.focus();
+        }}
+        ariaLabel={t("boardView.issueTypeLabel")}
       />
       {busy && <Spinner size={14} />}
     </div>

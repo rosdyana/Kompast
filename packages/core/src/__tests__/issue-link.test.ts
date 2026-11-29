@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createProject } from "../project";
 import { createIssue } from "../issue";
-import { linkIssues, listIssueLinks } from "../issue-link";
+import { linkIssues, listIssueLinks, listIssueLinksDetailed, unlinkIssue } from "../issue-link";
 import { withAuthorizedTenant } from "../permissions";
 import { id } from "../ids";
 
@@ -18,12 +18,16 @@ describe("issue links", () => {
   const userId = "test-ilink-user";
   const teamId = "test-ilink-team";
   const ctx = { userId, organizationId: orgId };
+  const otherUserId = "test-ilink-other";
+  const otherTeamId = "test-ilink-team-2";
+  const otherCtx = { userId: otherUserId, organizationId: orgId };
 
   async function cleanup() {
     await admin.delete(schema.project).where(eq(schema.project.organizationId, orgId));
     await admin.delete(schema.team).where(eq(schema.team.organizationId, orgId));
     await admin.delete(schema.member).where(eq(schema.member.organizationId, orgId));
     await admin.delete(schema.user).where(eq(schema.user.id, userId));
+    await admin.delete(schema.user).where(eq(schema.user.id, otherUserId));
     await admin.delete(schema.organization).where(eq(schema.organization.id, orgId));
   }
 
@@ -74,5 +78,47 @@ describe("issue links", () => {
 
     const links = await withAuthorizedTenant(ctx, (tx) => listIssueLinks(tx, issueAId));
     expect(links.map((l) => l.type).sort()).toEqual(["duplicates", "relates"]);
+  });
+
+  it("unlinks, and a second unlink is not found", async () => {
+    const { issueAId, issueBId } = await seedTwoIssues();
+    const { linkId } = await withAuthorizedTenant(ctx, (tx) => linkIssues(tx, { fromIssueId: issueAId, toIssueId: issueBId, type: "blocks" }));
+    await withAuthorizedTenant(ctx, (tx) => unlinkIssue(tx, linkId));
+    expect(await withAuthorizedTenant(ctx, (tx) => listIssueLinks(tx, issueAId))).toHaveLength(0);
+    await expect(withAuthorizedTenant(ctx, (tx) => unlinkIssue(tx, linkId))).rejects.toThrow("Link not found");
+  });
+
+  it("rejects a self-link and an exact duplicate", async () => {
+    const { issueAId, issueBId } = await seedTwoIssues();
+    await expect(withAuthorizedTenant(ctx, (tx) => linkIssues(tx, { fromIssueId: issueAId, toIssueId: issueAId, type: "relates" }))).rejects.toThrow("itself");
+    await withAuthorizedTenant(ctx, (tx) => linkIssues(tx, { fromIssueId: issueAId, toIssueId: issueBId, type: "relates" }));
+    await expect(withAuthorizedTenant(ctx, (tx) => linkIssues(tx, { fromIssueId: issueAId, toIssueId: issueBId, type: "relates" }))).rejects.toThrow("already linked");
+  });
+
+  it("reports direction from both sides and hides linked issues the caller can't see", async () => {
+    const { issueAId, issueBId } = await seedTwoIssues();
+    await withAuthorizedTenant(ctx, (tx) => linkIssues(tx, { fromIssueId: issueAId, toIssueId: issueBId, type: "blocks" }));
+
+    const fromA = await withAuthorizedTenant(ctx, (tx) => listIssueLinksDetailed(tx, issueAId));
+    expect(fromA).toMatchObject([{ type: "blocks", direction: "outward", issue: { id: issueBId, title: "Issue B", projectKey: "ILNK" } }]);
+    const fromB = await withAuthorizedTenant(ctx, (tx) => listIssueLinksDetailed(tx, issueBId));
+    expect(fromB).toMatchObject([{ type: "blocks", direction: "inward", issue: { id: issueAId } }]);
+
+    // A second user in a second team links their own issue to A by raw id, which they can't see.
+    await admin.insert(schema.user).values({ id: otherUserId, name: "Other", email: `${otherUserId}@example.com` });
+    await admin.insert(schema.member).values({ id: id("mem"), organizationId: orgId, userId: otherUserId, role: "member" });
+    await admin.insert(schema.team).values({ id: otherTeamId, organizationId: orgId, name: "Other Team" });
+    await admin.insert(schema.teamMember).values({ id: `tmem-${otherTeamId}-${otherUserId}`, teamId: otherTeamId, userId: otherUserId, membershipKey: `${otherTeamId}:${otherUserId}` });
+    const hiddenId = await withAuthorizedTenant(otherCtx, async (tx) => {
+      const { projectId, issueTypes, statuses } = await createProject(tx, { organizationId: orgId, teamId: otherTeamId, key: "hidn", name: "Hidden", actorUserId: otherUserId });
+      const c = await createIssue(tx, { organizationId: orgId, projectId, typeId: issueTypes[0]!.id, statusId: statuses[0]!.id, title: "Hidden C", reporterId: otherUserId });
+      return c.issueId;
+    });
+    await expect(withAuthorizedTenant(otherCtx, (tx) => linkIssues(tx, { fromIssueId: hiddenId, toIssueId: issueAId, type: "relates" }))).rejects.toThrow("Issue not found");
+
+    // A link written directly (as the importer's admin path could) still doesn't surface the hidden issue to A's viewer.
+    await admin.insert(schema.issueLink).values({ id: id("ilink"), fromIssueId: hiddenId, toIssueId: issueAId, type: "relates" });
+    const visibleFromA = await withAuthorizedTenant(ctx, (tx) => listIssueLinksDetailed(tx, issueAId));
+    expect(visibleFromA.map((l) => l.issue.id)).toEqual([issueBId]);
   });
 });

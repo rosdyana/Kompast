@@ -14,6 +14,7 @@ import { useTranslation } from "@kompast/i18n";
 import { createIssueFn, getCreateIssueContextFn } from "@/lib/server-fns/issues";
 import { LiteEditor } from "@/components/shared/LiteEditor";
 import { cn } from "@/lib/cn";
+import { pickDefaultIssueType } from "@/components/board/project-shared";
 import { ProjectIcon } from "./ProjectIcon";
 import type { CreateIssueDefaults } from "./WorkbenchContext";
 import type { SidebarShellData } from "./AppSidebar";
@@ -134,11 +135,9 @@ export function CreateIssueDialog({
       .then((c) => {
         if (cancelled) return;
         setCtx(c);
-        const standard = c.issueTypes.filter((tp) => !tp.isSubtask && tp.hierarchyLevel !== 0);
         setTypeId(
           (defaults?.typeId && c.issueTypes.find((tp) => tp.id === defaults.typeId)?.id) ||
-            standard.find((tp) => tp.name.toLowerCase() === "task")?.id ||
-            standard[0]?.id ||
+            pickDefaultIssueType(c.issueTypes)?.id ||
             c.issueTypes[0]?.id ||
             "",
         );
