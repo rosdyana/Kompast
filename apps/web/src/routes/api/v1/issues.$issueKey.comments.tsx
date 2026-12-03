@@ -23,6 +23,7 @@ export const Route = createFileRoute("/api/v1/issues/$issueKey/comments")({
                 authorId: c.authorId,
                 text: toPlainText(c.bodyJson),
                 createdAt: c.createdAt,
+                editedAt: c.editedAt,
                 reactions: (reactions.get(c.id) ?? []).map((r) => ({ ...r, reactedByMe: r.userIds.includes(ctx.userId) })),
               })),
             });

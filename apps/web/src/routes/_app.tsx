@@ -139,13 +139,13 @@ function Workbench() {
 
   return (
     <WorkbenchContext.Provider value={workbench}>
-      <div className="flex h-screen overflow-hidden bg-bg">
-        <SidebarShell>
+      <div className="flex h-screen overflow-hidden bg-bg print:block print:h-auto print:overflow-visible">
+        <SidebarShell className="print:hidden">
           <AppSidebar shell={shell} />
         </SidebarShell>
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="flex min-w-0 flex-1 flex-col print:block print:flex-none">
           <Topbar canCreateIssue={shell.projects.length > 0} />
-          <div id="kp-main-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div id="kp-main-scroll" className="min-h-0 flex-1 overflow-auto print:h-auto print:overflow-visible">
             <Outlet />
           </div>
         </main>

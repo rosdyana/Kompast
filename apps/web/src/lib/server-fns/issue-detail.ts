@@ -5,6 +5,8 @@ import { and, asc, desc, eq, inArray, isNull, or, schema, type Json } from "@kom
 import {
   addComment,
   addCommentReaction,
+  updateComment,
+  listCommentRevisions,
   archiveIssue,
   removeCommentReaction,
   listCommentReactions,
@@ -267,6 +269,34 @@ export const addCommentFn = createServerFn({ method: "POST" })
         parentCommentId: data.parentCommentId,
       }),
     );
+  });
+
+const updateCommentSchema = z.object({
+  commentId: z.string(),
+  bodyJson: z.array(z.record(z.string(), z.unknown())).min(1),
+});
+
+/**
+ * Edits the caller's own comment. Core refuses anyone else with ForbiddenError,
+ * so the author check lives there, not in this adapter.
+ */
+export const updateCommentFn = createServerFn({ method: "POST" })
+  .validator(updateCommentSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, (tx) =>
+      updateComment(tx, { commentId: data.commentId, actorId: ctx.userId, bodyJson: data.bodyJson as Json }),
+    );
+  });
+
+const listCommentRevisionsSchema = z.object({ commentId: z.string() });
+
+/** Prior bodies of a comment, newest first. Visibility comes from RLS on the comment's issue. */
+export const listCommentRevisionsFn = createServerFn({ method: "POST" })
+  .validator(listCommentRevisionsSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, (tx) => listCommentRevisions(tx, data.commentId));
   });
 
 const setCommentReactionSchema = z.object({

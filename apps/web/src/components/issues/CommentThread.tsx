@@ -9,6 +9,7 @@ import { useToast } from "@kompast/ui/Toast";
 import { SUPPORTED_LOCALES, useTranslation, type SupportedLocale } from "@kompast/i18n";
 import { EmojiPicker } from "@/components/shared/EmojiPicker";
 import { LiteEditor } from "@/components/shared/LiteEditor";
+import { normalizeToBlocks, RichTextView } from "@/components/shared/RichTextView";
 import { LanguageMenu, TranslatableContent } from "@/components/shared/TranslatableContent";
 import { LOCALE_LANGUAGE, translateContent } from "@/lib/translate-content";
 import { fullDateTime, relativeTime } from "./time";
@@ -27,6 +28,8 @@ export interface ThreadComment {
   parentCommentId: string | null;
   depth: number;
   createdAt: string | Date;
+  /** Set when the author last edited the body; null or absent when never edited. */
+  editedAt?: string | Date | null;
   reactions: ThreadReaction[];
 }
 
@@ -34,6 +37,14 @@ export interface ToggleReactionInput {
   commentId: string;
   emoji: string;
   on: boolean;
+}
+
+/** One superseded body of a comment, as listed in its "(edited)" history popover. */
+export interface CommentRevision {
+  id: string;
+  bodyJson: unknown;
+  editedByName: string | null;
+  createdAt: string | Date;
 }
 
 type UsersById = Map<string, { id: string; name: string }>;
@@ -47,6 +58,12 @@ interface CommentThreadProps {
   onSubmit: (input: { bodyJson: Block[]; parentCommentId?: string }) => Promise<void>;
   /** Persists one reaction on or off. Rejects on failure; the chip then rolls back. */
   onToggleReaction?: (input: ToggleReactionInput) => Promise<void>;
+  /** Saves an edit to the caller's own comment. Rejects on failure; the editor then stays open with the draft. */
+  onEdit?: (commentId: string, bodyJson: Block[]) => Promise<void>;
+  /** Loads the earlier bodies of a comment for its "(edited)" popover, newest first. */
+  onLoadRevisions?: (commentId: string) => Promise<CommentRevision[]>;
+  /** Uploads a pasted image for the composers. Unset: comments take no images. */
+  uploadImage?: (file: File) => Promise<string>;
   /** "newest" puts the composer on top and newest comments first (Jira default). */
   order?: "newest" | "oldest";
 }
@@ -103,16 +120,21 @@ export function CommentComposer({
   autoFocus,
   authorName,
   startExpanded = false,
+  initialContent: initialBody,
+  uploadImage,
 }: {
   onSubmit: (bodyJson: Block[]) => Promise<void>;
   onCancel?: () => void;
   autoFocus?: boolean;
   authorName?: string;
   startExpanded?: boolean;
+  /** Pre-fills the editor, e.g. with the body of a comment being edited. */
+  initialContent?: PartialBlock[];
+  uploadImage?: (file: File) => Promise<string>;
 }) {
   const { t } = useTranslation("issue");
   const [expanded, setExpanded] = useState(startExpanded);
-  const [draft, setDraft] = useState<Block[]>([]);
+  const [draft, setDraft] = useState<Block[]>(() => (initialBody ?? []) as Block[]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Remounts the uncontrolled editor (clearing it) only after a successful
@@ -120,7 +142,7 @@ export function CommentComposer({
   const [submitCount, setSubmitCount] = useState(0);
   // Separate remount for a translated draft, which replaces the editor's content.
   const [translateCount, setTranslateCount] = useState(0);
-  const [initialContent, setInitialContent] = useState<PartialBlock[] | undefined>(undefined);
+  const [initialContent, setInitialContent] = useState<PartialBlock[] | undefined>(initialBody);
   const [translating, setTranslating] = useState(false);
   const toast = useToast();
   // Bumped on submit/cancel so a translation that lands after them is discarded.
@@ -206,6 +228,7 @@ export function CommentComposer({
                 onChange={setDraft}
                 autoFocus={autoFocus ?? true}
                 placeholder={t("commentPlaceholder")}
+                uploadImage={uploadImage}
                 className="min-h-[96px] rounded-[6px] border border-accent bg-surface px-3 py-2 shadow-[0_0_0_3px_var(--accent-soft)]"
               />
             </ClientOnly>
@@ -329,6 +352,73 @@ function ReactionBar({
   );
 }
 
+/**
+ * "(edited)" beside the timestamp. Opening it loads the earlier bodies (newest
+ * first), each with who made that edit, so an unedited thread costs no queries.
+ */
+export function EditedMarker({
+  commentId,
+  intlLocale,
+  onLoadRevisions,
+}: {
+  commentId: string;
+  intlLocale: string;
+  onLoadRevisions: (commentId: string) => Promise<CommentRevision[]>;
+}) {
+  const { t } = useTranslation("issue");
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [revisions, setRevisions] = useState<CommentRevision[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  async function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    setFailed(false);
+    setRevisions(null);
+    try {
+      setRevisions(await onLoadRevisions(commentId));
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={anchorRef}
+        type="button"
+        onClick={toggle}
+        className="rounded-[4px] px-1 text-[12.5px] text-text-3 hover:bg-surface-3 hover:text-text"
+      >
+        {t("edited")}
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} width={360} ariaLabel={t("editHistory")}>
+        <div className="flex max-h-[360px] flex-col gap-3 overflow-y-auto p-3">
+          <p className="text-[13px] font-semibold text-text">{t("editHistory")}</p>
+          {failed && <p className="text-[13px] text-danger">{t("editHistoryFailed")}</p>}
+          {!failed && revisions === null && <p className="text-[13px] text-text-3">{t("editHistoryLoading")}</p>}
+          {revisions?.map((r) => (
+            <div key={r.id} className="flex flex-col gap-1 border-t border-border pt-2 first:border-t-0 first:pt-0">
+              <p className="text-[12.5px] text-text-3">
+                <span className="font-medium text-text-2">{r.editedByName ?? t("unknownAuthor")}</span>
+                <span className="mx-1.5">·</span>
+                <span title={fullDateTime(r.createdAt, intlLocale)}>{relativeTime(r.createdAt, intlLocale)}</span>
+              </p>
+              <ClientOnly fallback={<p className="text-[13.5px] text-text-2">{blocksToPlainText(r.bodyJson)}</p>}>
+                <RichTextView content={r.bodyJson} className="text-[13.5px]" />
+              </ClientOnly>
+            </div>
+          ))}
+        </div>
+      </Popover>
+    </>
+  );
+}
+
 function CommentNode({
   comment,
   childrenByParent,
@@ -338,6 +428,9 @@ function CommentNode({
   currentUserName,
   onReply,
   onToggleReaction,
+  onEdit,
+  onLoadRevisions,
+  uploadImage,
 }: {
   comment: ThreadComment;
   childrenByParent: Map<string, ThreadComment[]>;
@@ -347,27 +440,52 @@ function CommentNode({
   currentUserName?: string;
   onReply: (parentCommentId: string, bodyJson: Block[]) => Promise<void>;
   onToggleReaction?: (input: ToggleReactionInput) => Promise<void>;
+  onEdit?: (commentId: string, bodyJson: Block[]) => Promise<void>;
+  onLoadRevisions?: (commentId: string) => Promise<CommentRevision[]>;
+  uploadImage?: (file: File) => Promise<string>;
 }) {
   const { t } = useTranslation("issue");
   const [replying, setReplying] = useState(false);
+  const [editing, setEditing] = useState(false);
   const author = usersById.get(comment.authorId);
   const authorName = author?.name ?? t("unknownAuthor");
   const replies = childrenByParent.get(comment.id) ?? [];
   const canReply = comment.depth < 2;
+  // Only the author edits their own comment; core enforces the same rule.
+  const canEdit = !!onEdit && !!currentUserId && comment.authorId === currentUserId;
 
   return (
     <div className="flex gap-3">
       <Avatar name={authorName} size={28} className="mt-0.5" />
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-[13.5px]">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-[13.5px]">
           <span className="font-semibold text-text">{authorName}</span>
           <span className="text-[12.5px] text-text-3" title={fullDateTime(comment.createdAt, intlLocale)}>
             {relativeTime(comment.createdAt, intlLocale)}
           </span>
-        </p>
-        <ClientOnly fallback={<p className="mt-1 text-[14px] text-text-2">{blocksToPlainText(comment.bodyJson)}</p>}>
-          <TranslatableContent content={comment.bodyJson} className="mt-0.5" />
-        </ClientOnly>
+          {comment.editedAt && onLoadRevisions && (
+            <EditedMarker commentId={comment.id} intlLocale={intlLocale} onLoadRevisions={onLoadRevisions} />
+          )}
+        </div>
+        {editing ? (
+          <div className="mt-2">
+            <CommentComposer
+              startExpanded
+              initialContent={normalizeToBlocks(comment.bodyJson)}
+              authorName={currentUserName}
+              uploadImage={uploadImage}
+              onCancel={() => setEditing(false)}
+              onSubmit={async (bodyJson) => {
+                await onEdit?.(comment.id, bodyJson);
+                setEditing(false);
+              }}
+            />
+          </div>
+        ) : (
+          <ClientOnly fallback={<p className="mt-1 text-[14px] text-text-2">{blocksToPlainText(comment.bodyJson)}</p>}>
+            <TranslatableContent content={comment.bodyJson} className="mt-0.5" />
+          </ClientOnly>
+        )}
         <ReactionBar
           commentId={comment.id}
           serverReactions={comment.reactions}
@@ -375,15 +493,28 @@ function CommentNode({
           currentUserId={currentUserId}
           onToggle={onToggleReaction}
         />
-        {canReply && !replying && (
-          <button
-            type="button"
-            onClick={() => setReplying(true)}
-            className="mt-1 rounded-[4px] px-1 -ml-1 text-[12.5px] font-medium text-text-2 hover:bg-surface-3 hover:text-text"
-          >
-            {t("reply")}
-          </button>
-        )}
+        {(canReply && !replying && !editing) || (canEdit && !editing) ? (
+          <div className="mt-1 flex items-center gap-1">
+            {canReply && !replying && !editing && (
+              <button
+                type="button"
+                onClick={() => setReplying(true)}
+                className="rounded-[4px] px-1 -ml-1 text-[12.5px] font-medium text-text-2 hover:bg-surface-3 hover:text-text"
+              >
+                {t("reply")}
+              </button>
+            )}
+            {canEdit && !editing && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="rounded-[4px] px-1 text-[12.5px] font-medium text-text-2 hover:bg-surface-3 hover:text-text"
+              >
+                {t("edit")}
+              </button>
+            )}
+          </div>
+        ) : null}
         {replying && (
           <div className="mt-2 flex flex-col gap-2">
             <p className="truncate border-l-2 border-border-2 pl-2 text-[12.5px] text-text-3">
@@ -392,6 +523,7 @@ function CommentNode({
             <CommentComposer
               startExpanded
               authorName={currentUserName}
+              uploadImage={uploadImage}
               onCancel={() => setReplying(false)}
               onSubmit={async (bodyJson) => {
                 await onReply(comment.id, bodyJson);
@@ -413,6 +545,9 @@ function CommentNode({
                 currentUserName={currentUserName}
                 onReply={onReply}
                 onToggleReaction={onToggleReaction}
+                onEdit={onEdit}
+                onLoadRevisions={onLoadRevisions}
+                uploadImage={uploadImage}
               />
             ))}
           </div>
@@ -430,6 +565,9 @@ export function CommentThread({
   currentUserName,
   onSubmit,
   onToggleReaction,
+  onEdit,
+  onLoadRevisions,
+  uploadImage,
   order = "newest",
 }: CommentThreadProps) {
   const { t } = useTranslation("issue");
@@ -450,7 +588,7 @@ export function CommentThread({
     await onSubmit({ bodyJson, parentCommentId });
   }
 
-  const composer = <CommentComposer authorName={currentUserName} onSubmit={(bodyJson) => onSubmit({ bodyJson })} />;
+  const composer = <CommentComposer authorName={currentUserName} uploadImage={uploadImage} onSubmit={(bodyJson) => onSubmit({ bodyJson })} />;
 
   return (
     <div className="flex flex-col gap-5">
@@ -467,6 +605,9 @@ export function CommentThread({
           currentUserName={currentUserName}
           onReply={handleReply}
           onToggleReaction={onToggleReaction}
+          onEdit={onEdit}
+          onLoadRevisions={onLoadRevisions}
+          uploadImage={uploadImage}
         />
       ))}
       {order === "oldest" && composer}

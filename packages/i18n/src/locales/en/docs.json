@@ -40,6 +40,7 @@
   "pageDetail": {
     "favoriteOn": "Remove from favorites",
     "favoriteOff": "Add to favorites",
+    "edit": "Edit",
     "share": "Share",
     "templateBadge": "Template",
     "makeTemplate": "Turn into template",
@@ -73,6 +74,7 @@
     "linkCopied": "Link copied",
     "versionHistory": "Version history",
     "fullWidth": "Full width",
+    "exportPdf": "Export as PDF",
     "editedAgo": "Edited {{time}}",
     "createdBy": "Created by {{name}}",
     "createdAgo": "Created {{time}}",

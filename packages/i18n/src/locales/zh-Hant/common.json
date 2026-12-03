@@ -37,5 +37,6 @@
   "emojiSearch": "搜尋表情符號",
   "emojiNoResults": "找不到表情符號",
   "emojiQuick": "快速回應",
-  "insertEmoji": "插入表情符號"
+  "insertEmoji": "插入表情符號",
+  "imageUploadFailed": "無法上傳圖片"
 }

@@ -22,6 +22,8 @@ alter table issue_comment enable row level security;
 alter table issue_comment force row level security;
 alter table issue_comment_reaction enable row level security;
 alter table issue_comment_reaction force row level security;
+alter table issue_comment_revision enable row level security;
+alter table issue_comment_revision force row level security;
 alter table issue_attachment enable row level security;
 alter table issue_attachment force row level security;
 alter table worklog enable row level security;
@@ -46,6 +48,8 @@ alter table page_permission enable row level security;
 alter table page_permission force row level security;
 alter table page_comment enable row level security;
 alter table page_comment force row level security;
+alter table page_comment_revision enable row level security;
+alter table page_comment_revision force row level security;
 alter table page_favorite enable row level security;
 alter table page_favorite force row level security;
 alter table share_link enable row level security;
@@ -247,6 +251,15 @@ create policy tenant_isolation_issue_comment on issue_comment
 -- team). Per-user rows, so the write policies also pin user_id to the caller:
 -- a user can only add or remove their own reactions. There is deliberately
 -- no UPDATE policy, so a reaction row is never edited in place.
+-- Earlier versions of an edited issue comment inherit visibility from the
+-- comment (and so from the issue's team). Who may edit is checked in core
+-- (updateComment: author only), not here.
+drop policy if exists tenant_isolation_issue_comment_revision on issue_comment_revision;
+create policy tenant_isolation_issue_comment_revision on issue_comment_revision
+  using (
+    exists (select 1 from issue_comment c where c.id = issue_comment_revision.comment_id)
+  );
+
 drop policy if exists tenant_isolation_issue_comment_reaction_select on issue_comment_reaction;
 create policy tenant_isolation_issue_comment_reaction_select on issue_comment_reaction
   for select
@@ -389,6 +402,12 @@ create policy tenant_isolation_page_permission on page_permission
 drop policy if exists tenant_isolation_page_comment on page_comment;
 create policy tenant_isolation_page_comment on page_comment
   using (page_id in (select id from page));
+
+-- Earlier versions of an edited doc comment inherit visibility from the
+-- comment (and so from the page).
+drop policy if exists tenant_isolation_page_comment_revision on page_comment_revision;
+create policy tenant_isolation_page_comment_revision on page_comment_revision
+  using (comment_id in (select id from page_comment));
 
 drop policy if exists tenant_isolation_page_favorite on page_favorite;
 create policy tenant_isolation_page_favorite on page_favorite

@@ -29,6 +29,8 @@ import { TranslationBar, TranslationView, useContentTranslation, type ContentTra
 import {
   getIssueDetailFn,
   addCommentFn,
+  updateCommentFn,
+  listCommentRevisionsFn,
   setCommentReactionFn,
   toggleWatchFn,
   updateIssueDescriptionFn,
@@ -47,6 +49,7 @@ import {
 import { moveIssueFn } from "@/lib/server-fns/issues";
 import { addIssueToSprintFn, removeIssueFromSprintFn } from "@/lib/server-fns/sprints";
 import { requestAttachmentUploadFn, deleteAttachmentFn } from "@/lib/server-fns/attachments";
+import { uploadIssueImage } from "@/lib/editor-image-upload";
 import { streamAiCompletion } from "@/lib/ai-stream-client";
 import { cn } from "@/lib/cn";
 import { LiteEditor } from "@/components/shared/LiteEditor";
@@ -408,6 +411,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
                 intlLocale={intlLocale}
                 currentUserId={data.currentUserId}
                 currentUserName={currentUserName}
+                uploadImage={(f) => uploadIssueImage(data.issue.id, f)}
                 onSubmit={async ({ bodyJson, parentCommentId }) => {
                   await addCommentFn({ data: { issueId: data.issue.id, bodyJson, parentCommentId } });
                   await router.invalidate();
@@ -420,6 +424,11 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
                     await router.invalidate();
                   }
                 }}
+                onEdit={async (commentId, bodyJson) => {
+                  await updateCommentFn({ data: { commentId, bodyJson } });
+                  await router.invalidate();
+                }}
+                onLoadRevisions={async (commentId) => listCommentRevisionsFn({ data: { commentId } })}
               />
             ) : (
               <HistoryTimeline
@@ -909,6 +918,7 @@ function DescriptionEditor({
             onChange={setDraft}
             autoFocus
             placeholder={t("descriptionPlaceholder")}
+            uploadImage={(f) => uploadIssueImage(issueId, f)}
             className="min-h-[160px] rounded-[6px] border border-accent bg-surface px-3 py-2 shadow-[0_0_0_3px_var(--accent-soft)]"
           />
         </ClientOnly>

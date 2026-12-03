@@ -277,7 +277,7 @@ export const getBoardEmbedDataFn = createServerFn({ method: "GET" })
   });
 
 const sortRuleSchema = z.object({
-  field: z.enum(["manual", "priority", "dueDate", "points", "key", "epic", "label"]),
+  field: z.enum(["manual", "priority", "dueDate", "points", "key", "epic", "label", "status"]),
   direction: z.enum(["asc", "desc"]),
 });
 
@@ -294,6 +294,7 @@ const updateTableViewSchema = z.object({
   swimlaneBy: z.enum(["none", "assignee"]),
   sort: z.array(sortRuleSchema),
   filters: z.array(filterConditionSchema),
+  statusOrder: z.array(z.string()).max(200).optional(),
 });
 
 export const updateTableViewFn = createServerFn({ method: "POST" })
@@ -306,6 +307,7 @@ export const updateTableViewFn = createServerFn({ method: "POST" })
         swimlaneBy: data.swimlaneBy,
         sort: data.sort,
         filters: data.filters as FilterCondition[],
+        statusOrder: data.statusOrder ?? [],
       }),
     );
     return { ok: true } as const;

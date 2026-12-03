@@ -10,7 +10,8 @@ import tailwindcss from "@tailwindcss/vite";
  * extension (.png, .jpg, ...) and whose request is an image fetch as a static
  * file, and hands it to Vite's static server instead of the app. Vite has no such
  * file, so the page-asset URLs (/api/page-assets/<pageId>/<name>.png) die as a bare
- * "Cannot GET" 404. The production Nitro build serves them. Marking these
+ * "Cannot GET" 404. An image fetch is enough to trigger it even without an extension,
+ * so images pasted into issues (/api/issue-attachments/<id>) are covered too. The production Nitro build serves them. Marking these
  * requests as document fetches sends them down the path the app's routes already
  * get for extensions like .txt. The stored URL format is unchanged.
  */
@@ -23,7 +24,10 @@ function pageAssetsDevRoute(): Plugin {
       server.middlewares.use((req, _res, next) => {
         // /api/storage/ too: the local storage driver's signed download URL (what
         // /api/page-assets redirects to in dev) also ends in the file's extension.
-        if (req.url?.startsWith("/api/page-assets/") || req.url?.startsWith("/api/storage/")) req.headers["sec-fetch-dest"] = "document";
+        const url = req.url ?? "";
+        if (url.startsWith("/api/page-assets/") || url.startsWith("/api/storage/") || url.startsWith("/api/issue-attachments/")) {
+          req.headers["sec-fetch-dest"] = "document";
+        }
         next();
       });
     },

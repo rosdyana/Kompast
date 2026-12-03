@@ -9,7 +9,7 @@ import { IssueTypeIcon } from "@kompast/ui/IssueTypeIcon";
 import { PriorityIcon } from "@kompast/ui/PriorityIcon";
 import { SelectMenu } from "@kompast/ui/SelectMenu";
 import { SkeletonRows } from "@kompast/ui/EmptyState";
-import { normalizeTableViewConfig } from "@kompast/core/table-view-config";
+import { normalizeTableViewConfig, resolveStatusOrder } from "@kompast/core/table-view-config";
 import { useTranslation } from "@kompast/i18n";
 import { getBoardEmbedDataFn, listEmbeddableBoardsFn } from "@/lib/server-fns/projects";
 import { kompastViewBlockConfig } from "@/lib/blocknote-schema";
@@ -42,7 +42,8 @@ function EmbedView({ data }: { data: BoardData }) {
   const flat: FlatIssue[] = data.columns.flatMap((col) => col.issues.map((issue) => ({ ...issue, columnId: col.id, columnName: col.name, columnColor: col.color })));
   const filtered = applyFilters(flat, config.filters);
   const epicTitleById = new Map(data.candidateEpics.map((e) => [e.id, e.title]));
-  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById);
+  const statusRankByColumnId = new Map(resolveStatusOrder(data.columns.map((c) => c.id), config.statusOrder).map((id, i) => [id, i]));
+  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById, statusRankByColumnId);
 
   const issueLink = (issue: FlatIssue) => ({
     to: "/issues/$teamId/$projectKey/$issueKeySeq" as const,

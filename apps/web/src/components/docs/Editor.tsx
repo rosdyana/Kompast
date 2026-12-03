@@ -20,6 +20,8 @@ import { issueMentionInlineSpec } from "@/components/shared/IssueMentionInlineCo
 import { userMentionInlineSpec } from "@/components/shared/UserMentionInlineContent";
 import { resolveIssueRefFn, searchWorkspaceFn } from "@/lib/server-fns/search";
 import { parseIssueUrl } from "@/lib/issue-link";
+import { handleImagePaste, reportingUpload, uploadPageImage } from "@/lib/editor-image-upload";
+import { useToast } from "@kompast/ui/Toast";
 import { listPageTreeFn, linkPageMentionFn, notifyPageMentionFn, createIssueFromDocLineFn } from "@/lib/server-fns/pages";
 import { streamAiCompletion } from "@/lib/ai-stream-client";
 
@@ -173,11 +175,20 @@ function CollabEditor({
   const { t: tCommon } = useTranslation("common");
   const { theme } = useTheme();
   const { locale, dictionary } = useBlockNoteDictionary();
+  const toast = useToast();
+  const uploadContentImage = reportingUpload(
+    (file) => uploadPageImage(pageId, file, "content"),
+    (err) => toast.show({ tone: "error", title: tCommon("imageUploadFailed"), description: err instanceof Error ? err.message : undefined }),
+  );
 
   const editor = useCreateBlockNote(
     withCollaboration({
       dictionary,
+      // File drop and the file panel's Upload tab go through BlockNote's uploadFile; this is the paste path.
+      ...(canEdit ? { uploadFile: uploadContentImage } : {}),
       pasteHandler: ({ event, editor: ed, defaultPasteHandler }) => {
+        // A pasted image file uploads into the page. Checked first: "Copy image" also carries text/html, which BlockNote would paste instead.
+        if (handleImagePaste(event, ed, uploadContentImage)) return true;
         // A pasted link to one of this instance's issues becomes an issue chip. Anything else pastes normally.
         const text = event.clipboardData?.getData("text/plain") ?? "";
         const ref = parseIssueUrl(text, window.location.origin);

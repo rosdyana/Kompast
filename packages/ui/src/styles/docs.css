@@ -190,3 +190,89 @@
 .kp-doc-static .bn-block-content[data-content-type="checkListItem"] input {
   pointer-events: none;
 }
+
+/* Print ("Export as PDF" = browser print dialog on the live page). Chrome
+   (sidebar, topbar, page actions, comments) is hidden with print:* utilities
+   in the TSX; this block handles the editor's own UI and the paper layout. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  /* theme.css pins html/body to 100% height; paper needs the full document. */
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* A dark-mode user still gets a light printout. html[data-theme="dark"] (0,1,1)
+     outranks theme.css's [data-theme="dark"] (0,1,0), so the light values win. */
+  :root,
+  html[data-theme="dark"] {
+    color-scheme: light;
+    --bg: #fbfbfa;
+    --surface: #ffffff;
+    --surface2: #f6f5f2;
+    --surface3: #efede9;
+    --surface4: #e6e4df;
+    --text: #2f2e2a;
+    --text2: #605e59;
+    --text3: #75736d;
+    --border: #eae8e3;
+    --border2: #dbd8d1;
+    --accent: #3a70dc;
+    --accent-hover: #3063c8;
+    --accent-text: #2d62c9;
+    --accent-soft: #ebf1fc;
+    --indigo: #2a4674;
+    --indigo-soft: #e9ecf3;
+    --green: #2d7a58;
+    --green-soft: #e4f1ea;
+    --amber: #93661d;
+    --amber-soft: #f7eedc;
+    --violet: #6953b3;
+    --violet-soft: #efecf8;
+    --danger: #bf4a3b;
+    --danger-soft: #f8eae7;
+  }
+
+  /* Editor-only UI and remote-user cursors never belong on paper. */
+  .bn-side-menu,
+  .bn-formatting-toolbar,
+  .bn-suggestion-menu,
+  .bn-drag-handle-menu,
+  .collaboration-cursor__caret,
+  .collaboration-cursor__label,
+  .ProseMirror-yjs-cursor {
+    display: none !important;
+  }
+
+  /* Empty-block placeholder text ("Type / for commands"). */
+  .kp-doc .bn-block-content:has(.ProseMirror-trailingBreak:only-child):after,
+  .kp-doc .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child):before {
+    content: none !important;
+  }
+
+  /* Use the full paper width; no reading-column cap. */
+  .kp-doc,
+  .kp-doc .bn-editor,
+  .kp-doc .bn-container {
+    max-width: none !important;
+  }
+
+  /* Keep whole objects on one page. */
+  .kp-doc img,
+  .kp-doc .bn-visual-media,
+  .kp-doc pre,
+  .kp-doc .bn-block-content[data-content-type="codeBlock"],
+  .kp-doc .kp-mermaid-preview,
+  .kp-doc table,
+  .kp-doc .bn-block-content[data-content-type="table"] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

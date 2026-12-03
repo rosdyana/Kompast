@@ -9,6 +9,8 @@ import type { FilterCondition, FilterField, SortField, SortRule } from "@kompast
  * object behind board mode, table mode, and doc-page embeds").
  */
 export interface SortableFlatIssue {
+  /** The board column (status) this issue sits in — the "status" sort compares it via the caller's statusRankByColumnId. */
+  columnId: string;
   rank: string;
   /** This sprint's own manual-reorder rank (sprint_issue.rank) — only present when rendering a sprint-scoped view; "manual" sort falls back to `rank` (issue.rank) otherwise. */
   sprintRank?: string | null;
@@ -54,7 +56,13 @@ function sortKey(issue: SortableFlatIssue, field: "epic" | "label", epicTitleByI
   return labels.length > 0 ? [...labels].sort((x, y) => x.localeCompare(y)).join(", ") : null;
 }
 
-function compareByField(a: SortableFlatIssue, b: SortableFlatIssue, field: Exclude<SortField, "epic" | "label">, priorityOrder: Record<string, number>): number {
+function compareByField(
+  a: SortableFlatIssue,
+  b: SortableFlatIssue,
+  field: Exclude<SortField, "epic" | "label">,
+  priorityOrder: Record<string, number>,
+  statusRankByColumnId: ReadonlyMap<string, number>,
+): number {
   if (field === "manual") {
     const aRank = a.sprintRank ?? a.rank;
     const bRank = b.sprintRank ?? b.rank;
@@ -67,6 +75,12 @@ function compareByField(a: SortableFlatIssue, b: SortableFlatIssue, field: Exclu
     return aTime - bTime;
   }
   if (field === "points") return (a.storyPoints ?? -1) - (b.storyPoints ?? -1);
+  if (field === "status") {
+    // Unknown columns get Infinity (sort last). Compare explicitly: Infinity - Infinity is NaN.
+    const aRank = statusRankByColumnId.get(a.columnId) ?? Infinity;
+    const bRank = statusRankByColumnId.get(b.columnId) ?? Infinity;
+    return aRank < bRank ? -1 : aRank > bRank ? 1 : 0;
+  }
   return a.keySeq - b.keySeq; // "key"
 }
 
@@ -74,12 +88,15 @@ function compareByField(a: SortableFlatIssue, b: SortableFlatIssue, field: Exclu
  * Multi-column sort: rules are applied in priority order, the first non-zero comparison wins.
  * "epic" sorts by epic title (pass `epicTitleById`; falls back to the raw id), "label" by an
  * issue's alphabetically-first labels — issues with no epic / no labels go last either way.
+ * "status" sorts by the issue's board column rank (pass `statusRankByColumnId`, built from
+ * resolveStatusOrder); columns missing from the map go last.
  */
 export function sortIssues<T extends SortableFlatIssue>(
   issues: T[],
   sort: SortRule[],
   priorityOrder: Record<string, number>,
   epicTitleById: ReadonlyMap<string, string> = new Map(),
+  statusRankByColumnId: ReadonlyMap<string, number> = new Map(),
 ): T[] {
   const rules = sort.length > 0 ? sort : [{ field: "manual" as const, direction: "asc" as const }];
   return [...issues].sort((a, b) => {
@@ -91,7 +108,7 @@ export function sortIssues<T extends SortableFlatIssue>(
         if (cmp !== 0) return rule.direction === "asc" ? cmp : -cmp;
         continue;
       }
-      const cmp = compareByField(a, b, rule.field, priorityOrder);
+      const cmp = compareByField(a, b, rule.field, priorityOrder, statusRankByColumnId);
       if (cmp !== 0) return rule.direction === "asc" ? cmp : -cmp;
     }
     return 0;

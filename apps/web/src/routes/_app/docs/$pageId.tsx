@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   CopyPlus,
+  FileDown,
   FileText,
   FolderInput,
   Globe,
@@ -39,6 +40,8 @@ import {
   duplicatePageFn,
   toggleFavoritePageFn,
   addPageCommentFn,
+  updatePageCommentFn,
+  listPageCommentRevisionsFn,
   linkPageToIssueFn,
   unlinkPageFromIssueFn,
   createShareLinkFn,
@@ -60,7 +63,9 @@ import { usePageChrome, type Crumb } from "@/components/shell/WorkbenchContext";
 import { cn } from "@/lib/cn";
 import { NoAccessState } from "@/components/shared/NoAccessState";
 import { LiteEditor } from "@/components/shared/LiteEditor";
-import { RichTextView } from "@/components/shared/RichTextView";
+import { RichTextView, normalizeToBlocks } from "@/components/shared/RichTextView";
+import { CommentComposer, EditedMarker } from "@/components/issues/CommentThread";
+import { uploadPageImage } from "@/lib/editor-image-upload";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
 import type { Block } from "@blocknote/core";
 
@@ -259,6 +264,7 @@ function DocPageBody({ data }: { data: PageData }) {
             fullWidth={fullWidth}
             onDuplicate={duplicate}
             onCopyLink={copyLink}
+            pageTitle={title || t("untitled")}
             onToggleTemplate={toggleTemplate}
             onHistory={() => setHistoryOpen(true)}
             onToggleFullWidth={toggleFullWidth}
@@ -274,7 +280,7 @@ function DocPageBody({ data }: { data: PageData }) {
   );
 
   return (
-    <div className={cn("mx-auto w-full pb-24 pt-10 sm:pt-16", fullWidth ? "max-w-none px-6 sm:px-24" : "max-w-[780px] px-6 sm:px-[30px]")}>
+    <div className={cn("mx-auto w-full pb-24 pt-10 sm:pt-16 print:max-w-none print:px-0 print:pb-0 print:pt-0", fullWidth ? "max-w-none px-6 sm:px-24" : "max-w-[780px] px-6 sm:px-[30px]")}>
       <PageHeading
         icon={icon}
         title={title}
@@ -324,7 +330,9 @@ function DocPageBody({ data }: { data: PageData }) {
           ))}
         </DocSection>
       )}
-      <CommentsSection data={data} intlLocale={intlLocale} />
+      <div className="print:hidden">
+        <CommentsSection data={data} intlLocale={intlLocale} />
+      </div>
 
       <VersionHistoryDialog
         open={historyOpen}
@@ -783,6 +791,8 @@ function MoreMenu(props: {
   fullWidth: boolean;
   onDuplicate: () => void;
   onCopyLink: () => void;
+  /** Written to document.title while printing so the PDF gets the page name. */
+  pageTitle: string;
   onToggleTemplate: () => void;
   onHistory: () => void;
   onToggleFullWidth: () => void;
@@ -798,6 +808,18 @@ function MoreMenu(props: {
   const run = (fn: () => void) => () => {
     setOpen(false);
     fn();
+  };
+  // Browser print dialog on the live page (no PDF library): the title is the
+  // default file name, so swap it in for the print and restore it afterwards.
+  const exportPdf = () => {
+    setOpen(false);
+    // Let the menu unmount before the print snapshot is taken.
+    window.setTimeout(() => {
+      const previousTitle = document.title;
+      window.addEventListener("afterprint", () => { document.title = previousTitle; }, { once: true });
+      document.title = props.pageTitle;
+      window.print();
+    }, 50);
   };
   // Only spaces the viewer can actually see: RLS would reject a move into
   // anything else anyway (locked teams never appear; projects are already
@@ -864,6 +886,9 @@ function MoreMenu(props: {
           )}
           <MenuItem icon={<History size={15} />} onClick={run(props.onHistory)}>
             {t("pageDetail.versionHistory")}
+          </MenuItem>
+          <MenuItem icon={<FileDown size={15} />} onClick={exportPdf}>
+            {t("pageDetail.exportPdf")}
           </MenuItem>
           {props.canEdit && (
             <MenuItem icon={<FolderInput size={15} />} onClick={() => setView("move")}>
@@ -1086,6 +1111,8 @@ function CommentsSection({ data, intlLocale }: { data: PageData; intlLocale: str
   // Remounts the editor (clearing it) after a successful send. A failed send keeps the draft.
   const [editorKey, setEditorKey] = useState(0);
   const [sending, setSending] = useState(false);
+  // The comment whose body is open in the editor; only its author ever sees the editor.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const hasContent = hasBlockContent(draft);
   const usersById = new Map(data.users.map((u) => [u.id, u]));
 
@@ -1110,19 +1137,55 @@ function CommentsSection({ data, intlLocale }: { data: PageData; intlLocale: str
           const author = usersById.get(c.authorId);
           const body = c.bodyJson as { text?: string } | null;
           const created = new Date(c.createdAt);
+          const canEdit = c.authorId === shell.user.id;
           return (
             <div key={c.id} className="flex gap-3">
               <Avatar name={author?.name ?? "?"} size={26} />
               <div className="min-w-0 flex-1">
-                <p className="flex items-baseline gap-2 text-[13.5px]">
+                <div className="flex flex-wrap items-baseline gap-2 text-[13.5px]">
                   <span className="font-semibold text-text">{author?.name ?? t("versionHistory.unknownAuthor")}</span>
                   <span className="text-[12.5px] text-text-3" title={created.toLocaleString(intlLocale)}>
                     {relativeTime(created, intlLocale)}
                   </span>
-                </p>
-                <ClientOnly fallback={<p className="mt-0.5 whitespace-pre-wrap text-[14.5px] leading-relaxed text-text">{body?.text ?? ""}</p>}>
-                  <RichTextView content={c.bodyJson} className="mt-0.5 text-[14.5px] leading-relaxed text-text" />
-                </ClientOnly>
+                  {c.editedAt && (
+                    <EditedMarker
+                      commentId={c.id}
+                      intlLocale={intlLocale}
+                      onLoadRevisions={(commentId) => listPageCommentRevisionsFn({ data: { pageId: data.page.id, commentId } })}
+                    />
+                  )}
+                </div>
+                {editingId === c.id ? (
+                  <div className="mt-1">
+                    <CommentComposer
+                      startExpanded
+                      initialContent={normalizeToBlocks(c.bodyJson)}
+                      authorName={shell.user.name}
+                      uploadImage={(f) => uploadPageImage(data.page.id, f, "comment")}
+                      onCancel={() => setEditingId(null)}
+                      onSubmit={async (bodyJson) => {
+                        await updatePageCommentFn({ data: { pageId: data.page.id, commentId: c.id, bodyJson } });
+                        setEditingId(null);
+                        await router.invalidate();
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <ClientOnly fallback={<p className="mt-0.5 whitespace-pre-wrap text-[14.5px] leading-relaxed text-text">{body?.text ?? ""}</p>}>
+                      <RichTextView content={c.bodyJson} className="mt-0.5 text-[14.5px] leading-relaxed text-text" />
+                    </ClientOnly>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(c.id)}
+                        className="mt-1 rounded-[4px] px-1 -ml-1 text-[12.5px] font-medium text-text-2 hover:bg-surface-3 hover:text-text"
+                      >
+                        {t("pageDetail.edit")}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             </div>
           );
@@ -1144,6 +1207,7 @@ function CommentsSection({ data, intlLocale }: { data: PageData; intlLocale: str
                   key={editorKey}
                   onChange={setDraft}
                   placeholder={t("pageDetail.commentPlaceholder")}
+                  uploadImage={(f) => uploadPageImage(data.page.id, f, "comment")}
                   className="min-h-[44px] rounded-[6px] border border-border-2 bg-surface px-3 py-2"
                 />
               </ClientOnly>

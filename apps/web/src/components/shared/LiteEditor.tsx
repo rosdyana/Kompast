@@ -12,6 +12,8 @@ import { issueMentionInlineSpec } from "@/components/shared/IssueMentionInlineCo
 import { userMentionInlineSpec } from "@/components/shared/UserMentionInlineContent";
 import { searchWorkspaceFn } from "@/lib/server-fns/search";
 import { useBlockNoteDictionary } from "@/lib/blocknote-dictionary";
+import { handleImagePaste, reportingUpload } from "@/lib/editor-image-upload";
+import { useToast } from "@kompast/ui/Toast";
 import { useTranslation } from "@kompast/i18n";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see docs/Editor.tsx's identical cast: TS's
@@ -31,6 +33,8 @@ export interface LiteEditorProps {
   placeholder?: string;
   /** Shows the emoji button in the bottom-right corner. Pass false where it doesn't fit. Default true. */
   emojiButton?: boolean;
+  /** Uploads a pasted/dropped image and returns its URL. Unset: images can't be added (the editor behaves as before). */
+  uploadImage?: (file: File) => Promise<string>;
 }
 
 /**
@@ -46,7 +50,7 @@ export interface LiteEditorProps {
  * locale dictionary (see useBlockNoteDictionary) so slash-menu labels etc. stay at their defaults, only
  * `placeholders.default`/`emptyDocument` are overridden.
  */
-export function LiteEditor({ initialContent, onChange, autoFocus, className, placeholder, emojiButton = true }: LiteEditorProps) {
+export function LiteEditor({ initialContent, onChange, autoFocus, className, placeholder, emojiButton = true, uploadImage }: LiteEditorProps) {
   const { theme } = useTheme();
   const { t } = useTranslation("common");
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -56,11 +60,22 @@ export function LiteEditor({ initialContent, onChange, autoFocus, className, pla
     () => (placeholder ? { ...base, placeholders: { ...base.placeholders, default: placeholder, emptyDocument: placeholder } } : base),
     [base, placeholder],
   );
+  const toast = useToast();
+  const upload = uploadImage
+    ? reportingUpload(uploadImage, (err) => toast.show({ tone: "error", title: t("imageUploadFailed"), description: err instanceof Error ? err.message : undefined }))
+    : undefined;
   const editor = useCreateBlockNote(
     {
       schema,
       initialContent: initialContent && initialContent.length > 0 ? initialContent : undefined,
       dictionary,
+      ...(upload
+        ? {
+            uploadFile: upload,
+            pasteHandler: ({ event, editor: ed, defaultPasteHandler }: { event: ClipboardEvent; editor: unknown; defaultPasteHandler: () => boolean | undefined }) =>
+              handleImagePaste(event, ed, upload) || defaultPasteHandler(),
+          }
+        : {}),
     },
     [locale],
   );

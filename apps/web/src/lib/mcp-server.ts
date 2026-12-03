@@ -11,6 +11,8 @@ import {
   archiveIssue,
   restoreIssue,
   addComment,
+  updateComment,
+  updatePageComment,
   listComments,
   listCommentReactions,
   addCommentReaction,
@@ -566,6 +568,32 @@ export function buildMcpServer(ctx: ApiAuthContext) {
   );
 
   server.registerTool(
+    "edit_issue_comment",
+    {
+      description: "Replace the text of an issue comment. Only the comment's author can edit it; the earlier version is kept in its edit history.",
+      inputSchema: { issueKey: z.string().min(1), commentId: z.string().min(1), text: z.string().min(1) },
+    },
+    (args) =>
+      tool(ctx, "issues:write", () =>
+        withAuthorizedTenant(ctx, async (tx) => {
+          const { issue } = await resolveIssue(tx, ctx.organizationId, args.issueKey);
+          const [comment] = await tx
+            .select({ id: schema.issueComment.id })
+            .from(schema.issueComment)
+            .where(and(eq(schema.issueComment.id, args.commentId), eq(schema.issueComment.issueId, issue.id)));
+          if (!comment) throw new ApiError(404, "Not Found", `Comment ${args.commentId} not found on this issue`);
+          return updateComment(tx, {
+            commentId: comment.id,
+            actorId: ctx.userId,
+            bodyJson: paragraphDoc(args.text),
+            origin: ctx.origin,
+            originClient: "mcp",
+          });
+        }),
+      )(),
+  );
+
+  server.registerTool(
     "react_to_comment",
     {
       description:
@@ -716,6 +744,32 @@ export function buildMcpServer(ctx: ApiAuthContext) {
           await resolvePage(tx, ctx, args.pageId, "comment");
           const result = await addPageComment(tx, { pageId: args.pageId, blockId: "page", authorId: ctx.userId, bodyJson: { text: args.text } });
           return { id: result.commentId };
+        }),
+      )(),
+  );
+
+  server.registerTool(
+    "edit_page_comment",
+    {
+      description: "Replace the text of a page comment. Only the comment's author can edit it; the earlier version is kept in its edit history.",
+      inputSchema: { pageId: z.string().min(1), commentId: z.string().min(1), text: z.string().min(1) },
+    },
+    (args) =>
+      tool(ctx, "pages:write", () =>
+        withAuthorizedTenant(ctx, async (tx) => {
+          await resolvePage(tx, ctx, args.pageId, "comment");
+          const [comment] = await tx
+            .select({ id: schema.pageComment.id })
+            .from(schema.pageComment)
+            .where(and(eq(schema.pageComment.id, args.commentId), eq(schema.pageComment.pageId, args.pageId)));
+          if (!comment) throw new ApiError(404, "Not Found", `Comment ${args.commentId} not found on page ${args.pageId}`);
+          return updatePageComment(tx, {
+            commentId: comment.id,
+            actorId: ctx.userId,
+            bodyJson: { text: args.text },
+            origin: ctx.origin,
+            originClient: "mcp",
+          });
         }),
       )(),
   );
@@ -892,6 +946,7 @@ export function buildMcpServer(ctx: ApiAuthContext) {
             text: toPlainText(c.bodyJson),
             origin: c.origin,
             createdAt: c.createdAt,
+            editedAt: c.editedAt,
             reactions: (reactions.get(c.id) ?? []).map((r) => ({ ...r, reactedByMe: r.userIds.includes(ctx.userId) })),
           }));
         }),
@@ -1243,7 +1298,7 @@ export function buildMcpServer(ctx: ApiAuthContext) {
         withAuthorizedTenant(ctx, async (tx) => {
           await resolvePage(tx, ctx, args.pageId, "view");
           const comments = await listPageComments(tx, args.pageId);
-          return comments.map((c) => ({ id: c.id, blockId: c.blockId, authorId: c.authorId, text: toPlainText(c.bodyJson), createdAt: c.createdAt }));
+          return comments.map((c) => ({ id: c.id, blockId: c.blockId, authorId: c.authorId, text: toPlainText(c.bodyJson), createdAt: c.createdAt, editedAt: c.editedAt }));
         }),
       )(),
   );

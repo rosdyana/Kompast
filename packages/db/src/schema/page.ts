@@ -182,10 +182,37 @@ export const pageComment = pgTable(
       .references(() => user.id),
     bodyJson: jsonb("body_json").$type<Json>().notNull(),
     resolvedAt: timestamp("resolved_at"),
+    origin: text("origin").notNull().default("user"),
+    originClient: text("origin_client"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    /** Set when the author last edited the body; prior bodies live in page_comment_revision. */
+    editedAt: timestamp("edited_at"),
   },
   (t) => [index("page_comment_page_idx").on(t.pageId)],
+);
+
+/**
+ * One row per superseded body of a doc comment: the body as it was just
+ * before an edit, plus who made that edit. Mirrors issue_comment_revision.
+ */
+export const pageCommentRevision = pgTable(
+  "page_comment_revision",
+  {
+    id: text("id").primaryKey(),
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => pageComment.id, { onDelete: "cascade" }),
+    /** The body BEFORE the edit this row records. */
+    bodyJson: jsonb("body_json").$type<Json>().notNull(),
+    editedById: text("edited_by_id")
+      .notNull()
+      .references(() => user.id),
+    origin: text("origin").notNull().default("user"),
+    originClient: text("origin_client"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("page_comment_revision_comment_idx").on(t.commentId)],
 );
 
 export const pageFavorite = pgTable(

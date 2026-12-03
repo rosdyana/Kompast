@@ -38,10 +38,11 @@ export function HistoryTimeline({
   function sentence(h: HistoryEntry) {
     if (h.field === "created") return t("historyCreatedIssue");
     if (h.field === "description") return t("historyDescriptionChanged");
+    if (h.field === "comment_edited") return t("historyCommentEdited");
     if (h.field === "archived") return h.toValue ? t("historyArchivedIssue") : t("historyRestoredIssue");
     return t("historyChanged", { field: t(`historyField.${h.field}`, { defaultValue: h.field }) });
   }
-  const showValues = (h: HistoryEntry) => !["created", "description", "archived"].includes(h.field);
+  const showValues = (h: HistoryEntry) => !(["created", "description", "archived", "comment_edited"] as string[]).includes(h.field);
 
   return (
     <ol className="flex flex-col">

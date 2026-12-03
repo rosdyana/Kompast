@@ -9,6 +9,7 @@ import { Route as IssueItemRoute } from "../issues.$issueKey";
 import { Route as TransitionRoute } from "../issues.$issueKey.transition";
 import { Route as CommentsRoute } from "../issues.$issueKey.comments";
 import { Route as CommentReactionsRoute } from "../issues.$issueKey.comments.$commentId.reactions";
+import { Route as CommentItemRoute } from "../issues.$issueKey.comments.$commentId";
 
 // The `handlers` type is a union with a function-factory form TS can't
 // rule out statically; the runtime value here is always the plain object
@@ -25,6 +26,7 @@ const issueItemHandlers = IssueItemRoute.options.server!.handlers as Handlers;
 const transitionHandlers = TransitionRoute.options.server!.handlers as Handlers;
 const commentsHandlers = CommentsRoute.options.server!.handlers as Handlers;
 const reactionsHandlers = CommentReactionsRoute.options.server!.handlers as Handlers & { DELETE: Handler };
+const commentItemHandlers = CommentItemRoute.options.server!.handlers as Handlers;
 
 function req(url: string, options: { method?: string; token?: string; body?: unknown; idempotencyKey?: string } = {}) {
   const headers = new Headers();
@@ -333,5 +335,66 @@ describe("/api/v1/issues", () => {
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.title).toBe("Not Found");
+  });
+
+  it("PATCH edits the author's own comment and keeps the old text as a revision; another member gets 403, a comment from another issue 404", async () => {
+    const make = async (title: string) =>
+      (
+        await (
+          await issuesHandlers.POST({ request: req("http://x/api/v1/issues", { method: "POST", token, body: { projectKey, title } }), params: {} })
+        ).json()
+      ).key as string;
+    const issueKey = await make("Editable issue");
+    const otherKey = await make("Other issue");
+
+    await commentsHandlers.POST({
+      request: req(`http://x/api/v1/issues/${issueKey}/comments`, { method: "POST", token, body: { text: "first draft" } }),
+      params: { issueKey },
+    });
+    const listUrl = `http://x/api/v1/issues/${issueKey}/comments`;
+    const commentId = (await (await commentsHandlers.GET({ request: req(listUrl, { token }), params: { issueKey } })).json()).data[0].id as string;
+    const editUrl = `http://x/api/v1/issues/${issueKey}/comments/${commentId}`;
+
+    const patched = await commentItemHandlers.PATCH({
+      request: req(editUrl, { method: "PATCH", token, body: { text: "final text" } }),
+      params: { issueKey, commentId },
+    });
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toEqual({ id: commentId, edited: true });
+
+    const listed = await (await commentsHandlers.GET({ request: req(listUrl, { token }), params: { issueKey } })).json();
+    expect(listed.data[0].text).toBe("final text");
+    expect(listed.data[0].editedAt).toEqual(expect.any(String));
+    const revisions = await admin.select().from(schema.issueCommentRevision).where(eq(schema.issueCommentRevision.commentId, commentId));
+    expect(revisions).toHaveLength(1);
+
+    const wrongIssue = await commentItemHandlers.PATCH({
+      request: req(`http://x/api/v1/issues/${otherKey}/comments/${commentId}`, { method: "PATCH", token, body: { text: "nope" } }),
+      params: { issueKey: otherKey, commentId },
+    });
+    expect(wrongIssue.status).toBe(404);
+
+    // A second org member on the same team is not the author, so they are refused.
+    const otherId = "test-rest-issues-other";
+    try {
+      await admin.insert(schema.user).values({ id: otherId, name: "Other", email: `${otherId}@example.com` });
+      await admin.insert(schema.member).values({ id: id("mem"), organizationId: orgId, userId: otherId, role: "member" });
+      await admin.insert(schema.teamMember).values({ id: `tmem-${teamId}-${otherId}`, teamId, userId: otherId, membershipKey: `${teamId}:${otherId}` });
+      const auth = await getAuth();
+      const otherToken = (await auth.api.createApiKey({ body: { userId: otherId, permissions: { issues: ["read", "write"] }, metadata: { organizationId: orgId } } })).key;
+
+      const forbidden = await commentItemHandlers.PATCH({
+        request: req(editUrl, { method: "PATCH", token: otherToken, body: { text: "hijacked" } }),
+        params: { issueKey, commentId },
+      });
+      expect(forbidden.status).toBe(403);
+      const stillFinal = await (await commentsHandlers.GET({ request: req(listUrl, { token }), params: { issueKey } })).json();
+      expect(stillFinal.data[0].text).toBe("final text");
+    } finally {
+      await admin.delete(schema.teamMember).where(eq(schema.teamMember.userId, otherId));
+      await admin.delete(schema.apikey).where(eq(schema.apikey.referenceId, otherId));
+      await admin.delete(schema.member).where(eq(schema.member.userId, otherId));
+      await admin.delete(schema.user).where(eq(schema.user.id, otherId));
+    }
   });
 });

@@ -40,6 +40,7 @@
   "pageDetail": {
     "favoriteOn": "從我的最愛移除",
     "favoriteOff": "加入我的最愛",
+    "edit": "編輯",
     "share": "分享",
     "templateBadge": "範本",
     "makeTemplate": "轉為範本",
@@ -73,6 +74,7 @@
     "linkCopied": "已複製連結",
     "versionHistory": "版本記錄",
     "fullWidth": "全寬",
+    "exportPdf": "匯出為 PDF",
     "editedAgo": "{{time}}編輯",
     "createdBy": "由 {{name}} 建立",
     "createdAgo": "建立於 {{time}}",
