@@ -129,16 +129,25 @@ export async function testAiProvider(db: AnyDb, overrides?: AiTestOverrides): Pr
   return result.ok ? result : { ...result, message: redactSecret(result.message, creds.apiKey) };
 }
 
-export type DocTextAction = "continue" | "improve" | "shorten" | "expand" | "summarize" | "translate";
+export type DocTextAction = "continue" | "improve" | "shorten" | "expand" | "summarize" | "translate" | "fix_grammar" | "formal" | "casual" | "suggest" | "custom";
 
-/** "translate" is handled separately below (it needs a target language folded into the instruction), so it has no entry here. */
-const DOC_ACTION_INSTRUCTION: Record<Exclude<DocTextAction, "translate">, string> = {
+/** "translate" and "custom" are handled separately below (they fold the caller's target language / instruction in), so they have no entry here. */
+const DOC_ACTION_INSTRUCTION: Record<Exclude<DocTextAction, "translate" | "custom">, string> = {
   continue: "Continue writing directly from where the given text leaves off. Match its existing tone, language, and formatting. Output only the continuation — do not repeat the given text.",
   improve: "Rewrite the given text to be clearer and better written, preserving its meaning, language, and approximate length. Output only the rewritten text.",
   shorten: "Rewrite the given text to be noticeably more concise while preserving its key meaning. Output only the shortened text.",
   expand: "Expand the given text with more detail and supporting explanation, preserving its meaning and tone. Output only the expanded text.",
   summarize: "Summarize the given text in a few sentences, capturing its key points. Output only the summary.",
+  fix_grammar:
+    "Correct the grammar, spelling, and punctuation of the given text, changing as little as possible. Keep its meaning, language, tone, and wording wherever they are already correct. Output only the corrected text.",
+  formal: "Rewrite the given text in a more formal, professional tone, preserving its meaning and language. Output only the rewritten text.",
+  casual: "Rewrite the given text in a friendlier, more casual tone, preserving its meaning and language. Output only the rewritten text.",
+  suggest:
+    "Act as a writing coach for someone who is not a native speaker of the text's language. Briefly list the main grammar, word-choice, and clarity problems in the given text, each with a corrected version, then give one improved version of the whole text. Write the explanations in the same language as the text. Respond in Markdown.",
 };
+
+/** Appended when the result replaces a selection inside one paragraph, so it must be bare inline text. */
+const INLINE_OUTPUT_RULE = "Output plain text only: no Markdown formatting, no surrounding quotes, no line breaks.";
 
 export interface DocTextActionInput {
   organizationId: string;
@@ -148,6 +157,10 @@ export interface DocTextActionInput {
   text: string;
   /** Required (and only meaningful) for action "translate", e.g. "English" or "Indonesian". */
   targetLanguage?: string;
+  /** Required (and only meaningful) for action "custom": what the user asked the AI to do with the text. */
+  instruction?: string;
+  /** "inline": the result replaces a selection within one paragraph, so the model is told to answer in bare text. Default "markdown". */
+  format?: "markdown" | "inline";
   onDelta?: (delta: string) => void;
 }
 
@@ -156,14 +169,20 @@ export async function runDocTextAction(tx: Tx, input: DocTextActionInput) {
   if (input.action === "translate" && !input.targetLanguage) {
     throw new Error("targetLanguage is required for the translate action");
   }
-  const instruction =
+  if (input.action === "custom" && !input.instruction?.trim()) {
+    throw new Error("instruction is required for the custom action");
+  }
+  let instruction =
     input.action === "translate"
       ? `Translate the given text into ${input.targetLanguage}. Output only the translation, with no commentary. The text is markdown: keep its formatting, @mentions, issue keys (e.g. ABC-12), code, and URLs unchanged.`
-      : DOC_ACTION_INSTRUCTION[input.action];
+      : input.action === "custom"
+        ? "The user gives an instruction and a text. Apply the instruction to the text. Unless the instruction asks for an explanation, output only the resulting text, with no commentary."
+        : DOC_ACTION_INSTRUCTION[input.action];
+  if (input.format === "inline" && input.action !== "suggest") instruction += ` ${INLINE_OUTPUT_RULE}`;
 
   const messages: AiMessage[] = [
     { role: "system", content: `You are a writing assistant embedded in a document editor. ${instruction}` },
-    { role: "user", content: input.text },
+    { role: "user", content: input.action === "custom" ? `Instruction: ${input.instruction!.trim()}\n\nText:\n${input.text}` : input.text },
   ];
 
   return runAiCompletion(tx, { organizationId: input.organizationId, userId: input.userId, feature: `doc.${input.action}`, messages, onDelta: input.onDelta });

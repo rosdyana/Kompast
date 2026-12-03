@@ -309,5 +309,33 @@
       "tokenHeading": "Masukkan rahasia integrasi baru"
     },
     "genericError": "Terjadi kesalahan. Coba lagi."
+  },
+  "aiAssist": {
+    "button": "Tanya AI",
+    "title": "Tanya AI tentang teks yang dipilih",
+    "selectedText": "Teks yang dipilih",
+    "chipsWarning": "Mention dan tautan issue di dalam pilihan akan menjadi teks biasa jika diganti.",
+    "fixGrammar": "Perbaiki grammar & ejaan",
+    "improve": "Tulis ulang agar lebih jelas",
+    "suggest": "Beri saran perbaikan",
+    "shorten": "Buat lebih singkat",
+    "expand": "Buat lebih panjang",
+    "formal": "Lebih formal",
+    "casual": "Lebih santai",
+    "translateEnglish": "Terjemahkan ke Inggris",
+    "translateIndonesian": "Terjemahkan ke Indonesia",
+    "translateChinese": "Terjemahkan ke Mandarin Tradisional",
+    "customLabel": "Atau minta AI melakukan sesuatu",
+    "customPlaceholder": "mis. buat lebih ramah untuk klien",
+    "ask": "Kirim",
+    "cancel": "Batal",
+    "back": "Kembali",
+    "retry": "Coba lagi",
+    "copy": "Salin",
+    "copied": "Disalin",
+    "insertBelow": "Sisipkan di bawah",
+    "replace": "Ganti teks terpilih",
+    "failed": "Permintaan AI gagal: {{message}}",
+    "selectionChanged": "Teks yang dipilih berubah saat AI menulis, jadi hasilnya hanya bisa disisipkan di bawah."
   }
 }

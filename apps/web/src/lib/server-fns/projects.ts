@@ -277,7 +277,7 @@ export const getBoardEmbedDataFn = createServerFn({ method: "GET" })
   });
 
 const sortRuleSchema = z.object({
-  field: z.enum(["manual", "priority", "dueDate", "points", "key", "epic", "label", "status"]),
+  field: z.enum(["manual", "priority", "dueDate", "points", "key", "epic", "label", "status", "title", "assignee"]),
   direction: z.enum(["asc", "desc"]),
 });
 

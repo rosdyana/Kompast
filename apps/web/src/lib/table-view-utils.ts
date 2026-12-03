@@ -18,8 +18,10 @@ export interface SortableFlatIssue {
   dueDate: string | Date | null;
   storyPoints: number | null;
   keySeq: number;
+  title: string;
   epicId?: string | null;
   labels?: string[];
+  assigneeId?: string | null;
 }
 
 export interface FilterableFlatIssue {
@@ -50,16 +52,25 @@ function compareText(a: string | null, b: string | null): number | "aEmpty" | "b
   return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 }
 
-function sortKey(issue: SortableFlatIssue, field: "epic" | "label", epicTitleById: ReadonlyMap<string, string>): string | null {
+function sortKey(
+  issue: SortableFlatIssue,
+  field: "epic" | "label" | "assignee",
+  epicTitleById: ReadonlyMap<string, string>,
+  assigneeNameById: ReadonlyMap<string, string>,
+): string | null {
+  if (field === "assignee") return issue.assigneeId ? (assigneeNameById.get(issue.assigneeId) ?? issue.assigneeId) : null;
   if (field === "epic") return issue.epicId ? (epicTitleById.get(issue.epicId) ?? issue.epicId) : null;
   const labels = issue.labels ?? [];
   return labels.length > 0 ? [...labels].sort((x, y) => x.localeCompare(y)).join(", ") : null;
 }
 
+/** Case-insensitive, with digit runs compared as numbers ("Item 2" before "Item 10"). */
+const titleCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
 function compareByField(
   a: SortableFlatIssue,
   b: SortableFlatIssue,
-  field: Exclude<SortField, "epic" | "label">,
+  field: Exclude<SortField, "epic" | "label" | "assignee">,
   priorityOrder: Record<string, number>,
   statusRankByColumnId: ReadonlyMap<string, number>,
 ): number {
@@ -81,6 +92,7 @@ function compareByField(
     const bRank = statusRankByColumnId.get(b.columnId) ?? Infinity;
     return aRank < bRank ? -1 : aRank > bRank ? 1 : 0;
   }
+  if (field === "title") return titleCollator.compare(a.title, b.title);
   return a.keySeq - b.keySeq; // "key"
 }
 
@@ -89,7 +101,8 @@ function compareByField(
  * "epic" sorts by epic title (pass `epicTitleById`; falls back to the raw id), "label" by an
  * issue's alphabetically-first labels — issues with no epic / no labels go last either way.
  * "status" sorts by the issue's board column rank (pass `statusRankByColumnId`, built from
- * resolveStatusOrder); columns missing from the map go last.
+ * resolveStatusOrder); columns missing from the map go last. "assignee" sorts by display name
+ * (pass `assigneeNameById`; falls back to the raw id), unassigned issues last.
  */
 export function sortIssues<T extends SortableFlatIssue>(
   issues: T[],
@@ -97,12 +110,13 @@ export function sortIssues<T extends SortableFlatIssue>(
   priorityOrder: Record<string, number>,
   epicTitleById: ReadonlyMap<string, string> = new Map(),
   statusRankByColumnId: ReadonlyMap<string, number> = new Map(),
+  assigneeNameById: ReadonlyMap<string, string> = new Map(),
 ): T[] {
   const rules = sort.length > 0 ? sort : [{ field: "manual" as const, direction: "asc" as const }];
   return [...issues].sort((a, b) => {
     for (const rule of rules) {
-      if (rule.field === "epic" || rule.field === "label") {
-        const cmp = compareText(sortKey(a, rule.field, epicTitleById), sortKey(b, rule.field, epicTitleById));
+      if (rule.field === "epic" || rule.field === "label" || rule.field === "assignee") {
+        const cmp = compareText(sortKey(a, rule.field, epicTitleById, assigneeNameById), sortKey(b, rule.field, epicTitleById, assigneeNameById));
         if (cmp === "aEmpty") return 1;
         if (cmp === "bEmpty") return -1;
         if (cmp !== 0) return rule.direction === "asc" ? cmp : -cmp;

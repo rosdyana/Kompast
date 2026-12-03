@@ -1,5 +1,12 @@
 export type AiStreamRequestBody =
-  | { feature: "doc"; action: "continue" | "improve" | "shorten" | "expand" | "summarize" | "translate"; text: string; targetLanguage?: string }
+  | {
+      feature: "doc";
+      action: "continue" | "improve" | "shorten" | "expand" | "summarize" | "translate" | "fix_grammar" | "formal" | "casual" | "suggest" | "custom";
+      text: string;
+      targetLanguage?: string;
+      instruction?: string;
+      format?: "markdown" | "inline";
+    }
   | { feature: "issue-description"; title: string; context?: string }
   | { feature: "sprint-summary"; sprintId: string };
 

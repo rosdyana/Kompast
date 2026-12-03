@@ -309,5 +309,33 @@
       "tokenHeading": "Enter a new integration secret"
     },
     "genericError": "Something went wrong. Try again."
+  },
+  "aiAssist": {
+    "button": "Ask AI",
+    "title": "Ask AI about the selected text",
+    "selectedText": "Selected text",
+    "chipsWarning": "Mentions and issue links in the selection come back as plain text if you replace it.",
+    "fixGrammar": "Fix grammar & spelling",
+    "improve": "Rewrite more clearly",
+    "suggest": "Suggest improvements",
+    "shorten": "Make shorter",
+    "expand": "Make longer",
+    "formal": "More formal",
+    "casual": "More casual",
+    "translateEnglish": "Translate to English",
+    "translateIndonesian": "Translate to Indonesian",
+    "translateChinese": "Translate to Traditional Chinese",
+    "customLabel": "Or tell the AI what to do",
+    "customPlaceholder": "e.g. make this sound friendlier for the client",
+    "ask": "Ask",
+    "cancel": "Cancel",
+    "back": "Back",
+    "retry": "Try again",
+    "copy": "Copy",
+    "copied": "Copied",
+    "insertBelow": "Insert below",
+    "replace": "Replace selection",
+    "failed": "AI request failed: {{message}}",
+    "selectionChanged": "The selected text changed while the AI was writing, so it can only be inserted below."
   }
 }

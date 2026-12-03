@@ -151,7 +151,15 @@ Guardrails, unchanged in spirit from the old engine: max chain depth 5 (tracked 
 
 ## AI assist
 
-Doc writing assist always inserts as a new block after the current one — never an in-place rewrite — a deliberate simplification so every action (continue/improve/shorten/expand/summarize/translate) shares one code path.
+Doc writing assist from the slash menu always inserts as a new block after the current one — never an in-place rewrite — so every slash action (continue/improve/shorten/expand/summarize/translate) shares one code path.
+
+The selection toolbar's ✨ **Ask AI** button (`apps/web/src/components/docs/AiSelectionAssist.tsx`) is the in-place path. It adds the actions fix_grammar, formal, casual, suggest, and custom (a free-text instruction, max 1000 chars) to `runDocTextAction`. How it works:
+- The selection is captured when the button is clicked, because the toolbar unmounts once focus moves to the dialog.
+- A selection inside one paragraph or table cell is sent as plain text with `format: "inline"` (the model is told to answer in bare text), and Replace swaps exactly that range.
+- A selection across blocks sends the whole selected blocks as Markdown, and Replace swaps those blocks.
+- The result is previewed in the dialog first. Replace is offered only while the selected text is still unchanged (live collaboration), otherwise only Insert below.
+- "suggest" is coaching feedback, so it has no Replace.
+- Mentions and issue chips in a replaced selection come back as plain text; the dialog warns about this.
 
 **Verified**: `pnpm typecheck && pnpm build && pnpm test` green across all packages (20 tests against a mocked `fetch` — no real provider call/cost — covering every driver's request shape, SSE parsing including a frame split across two chunk reads, and config-validation errors per provider); `runAiCompletion`/`runDocTextAction`/`generateIssueDescription`/`generateSprintSummary` covered end-to-end against a real Postgres with a mocked Anthropic SSE response; a real `docker build`+`docker run` confirmed `/api/ai/stream` 405s on GET and 401s an unauthenticated POST. **Not verified**: the interactive browser flows (slash-menu items, Sprint tab button) against a real LLM call — no real Entra tenant or live provider key in this environment, and spending one to self-verify wasn't a call to make unilaterally. Treat the doc-editor and sprint-summary UI as needing a human smoke test before relying on them in production.
 

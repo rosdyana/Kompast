@@ -4,7 +4,7 @@ import { loadEnv } from "@kompast/env";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createProject, createWorkflowStatus, createIssueType, setSprintMinutesTemplate, resolveDefaultCreationTarget } from "../project";
-import { createIssue, moveIssue, moveIssues, archiveIssue, recordHistoricalStatusChange } from "../issue";
+import { createIssue, moveIssue, moveIssues, setIssuesEpic, archiveIssue, recordHistoricalStatusChange } from "../issue";
 import { getBoard } from "../board";
 import { requireMembership, requireProjectAccess, withAuthorizedTenant, ForbiddenError } from "../permissions";
 import { id } from "../ids";
@@ -547,6 +547,61 @@ describe("project + board service layer", () => {
           .then((rows) => rows.filter((h) => h.field === "status")),
       );
       expect(statusHistory).toHaveLength(2);
+    });
+  });
+
+  describe("setIssuesEpic", () => {
+    const ctx = () => ({ userId, organizationId: orgId });
+    async function seed(key: string) {
+      const { projectId, issueTypes, statuses } = await withAuthorizedTenant(ctx(), (tx) =>
+        createProject(tx, { organizationId: orgId, teamId, key, name: `Epic ${key}`, actorUserId: userId }),
+      );
+      const typeId = (name: string) => issueTypes.find((t) => t.name === name)!.id;
+      const statusId = statuses[0]!.id;
+      const create = (type: string, title: string) =>
+        withAuthorizedTenant(ctx(), (tx) => createIssue(tx, { organizationId: orgId, projectId, typeId: typeId(type), statusId, title, reporterId: userId })).then(
+          (r) => r.issueId,
+        );
+      return { create };
+    }
+    const epicOf = (ids: string[]) =>
+      withAuthorizedTenant(ctx(), (tx) => tx.select({ id: schema.issue.id, epicId: schema.issue.epicId }).from(schema.issue).where(inArray(schema.issue.id, ids))).then(
+        (rows) => Object.fromEntries(rows.map((r) => [r.id, r.epicId])),
+      );
+
+    it("files several issues under an epic, skips epics in the selection, writes history per issue, and clears with null", async () => {
+      const { create } = await seed("ep1");
+      const epic = await create("Epic", "Launch");
+      const otherEpic = await create("Epic", "Other");
+      const a = await create("Task", "A");
+      const b = await create("Story", "B");
+
+      const result = await withAuthorizedTenant(ctx(), (tx) => setIssuesEpic(tx, { issueIds: [a, b, otherEpic, a], epicId: epic, actorId: userId }));
+      expect(result).toEqual({ updated: 2, skipped: 1 });
+      expect(await epicOf([a, b, otherEpic])).toEqual({ [a]: epic, [b]: epic, [otherEpic]: null });
+
+      const history = await withAuthorizedTenant(ctx(), (tx) =>
+        tx.select().from(schema.issueHistory).where(inArray(schema.issueHistory.issueId, [a, b])).then((rows) => rows.filter((h) => h.field === "epicId")),
+      );
+      expect(history).toHaveLength(2);
+
+      // Already on that epic: nothing to do.
+      expect(await withAuthorizedTenant(ctx(), (tx) => setIssuesEpic(tx, { issueIds: [a], epicId: epic, actorId: userId }))).toEqual({ updated: 0, skipped: 0 });
+
+      await withAuthorizedTenant(ctx(), (tx) => setIssuesEpic(tx, { issueIds: [a, b], epicId: null, actorId: userId }));
+      expect(await epicOf([a, b])).toEqual({ [a]: null, [b]: null });
+    });
+
+    it("rejects a target that isn't an epic, or an epic from another project, and changes nothing", async () => {
+      const mine = await seed("ep2");
+      const other = await seed("ep3");
+      const a = await mine.create("Task", "A");
+      const notEpic = await mine.create("Task", "Not an epic");
+      const foreignEpic = await other.create("Epic", "Foreign");
+
+      await expect(withAuthorizedTenant(ctx(), (tx) => setIssuesEpic(tx, { issueIds: [a], epicId: notEpic, actorId: userId }))).rejects.toThrow(/not an epic/);
+      await expect(withAuthorizedTenant(ctx(), (tx) => setIssuesEpic(tx, { issueIds: [a], epicId: foreignEpic, actorId: userId }))).rejects.toThrow(/same project/);
+      expect(await epicOf([a])).toEqual({ [a]: null });
     });
   });
 

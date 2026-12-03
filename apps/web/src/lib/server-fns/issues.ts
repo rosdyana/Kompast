@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, ne, schema, type Json } from "@kompast/db";
 import {
   moveIssue as moveIssueCore,
   moveIssues as moveIssuesCore,
+  setIssuesEpic as setIssuesEpicCore,
   MAX_BULK_MOVE,
   createIssue as createIssueCore,
   updateIssue,
@@ -64,6 +65,20 @@ export const moveIssuesFn = createServerFn({ method: "POST" })
         actorId: ctx.userId,
         origin: "user",
       }),
+    );
+  });
+
+const setIssuesEpicSchema = z.object({
+  issueIds: z.array(z.string()).min(1).max(MAX_BULK_MOVE),
+  epicId: z.string().nullable(),
+});
+
+export const setIssuesEpicFn = createServerFn({ method: "POST" })
+  .validator(setIssuesEpicSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, (tx) =>
+      setIssuesEpicCore(tx, { issueIds: data.issueIds, epicId: data.epicId, actorId: ctx.userId, origin: "user" }),
     );
   });
 

@@ -148,6 +148,18 @@ describe("sprint lifecycle", () => {
     expect(backlog.map((i) => i.id)).toContain(issueId);
   });
 
+  it("leaves done-category issues out of the backlog", async () => {
+    const { projectId, issueTypes, statuses } = await seedProject();
+    const todo = statuses.find((s) => s.category === "todo")!;
+    const done = statuses.find((s) => s.category === "done")!;
+    const openIssue = await withAuthorizedTenant(ctx, (tx) => seedIssue(tx, projectId, issueTypes[0]!.id, todo.id));
+    const doneIssue = await withAuthorizedTenant(ctx, (tx) => seedIssue(tx, projectId, issueTypes[0]!.id, done.id));
+
+    const backlog = await withAuthorizedTenant(ctx, (tx) => listBacklogIssues(tx, projectId));
+    expect(backlog.map((i) => i.id)).toContain(openIssue);
+    expect(backlog.map((i) => i.id)).not.toContain(doneIssue);
+  });
+
   it("hides archived issues from both the backlog and a sprint's issue list (and so from its scope)", async () => {
     const { projectId, boardId, issueTypes, statuses } = await seedProject();
     const { sprintId } = await withAuthorizedTenant(ctx, (tx) => createSprint(tx, { organizationId: orgId, boardId, name: "Sprint 1" }));
