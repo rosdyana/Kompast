@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, isNull, schema, type Json } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
@@ -82,7 +83,8 @@ export async function updatePageComment(tx: Tx, input: UpdatePageCommentInput): 
     .where(eq(schema.pageComment.id, input.commentId));
   if (!comment) throw new NotFoundError(`Comment ${input.commentId} not found`);
   if (comment.authorId !== input.actorId) throw new ForbiddenError("Only the author can edit this comment");
-  if (JSON.stringify(comment.bodyJson) === JSON.stringify(input.bodyJson)) return { commentId: input.commentId, edited: false };
+  // Compared structurally: jsonb reorders object keys, so the stored body never stringifies the same as the incoming one.
+  if (isDeepStrictEqual(comment.bodyJson, input.bodyJson)) return { commentId: input.commentId, edited: false };
 
   const now = new Date();
   await tx.insert(schema.pageCommentRevision).values({
