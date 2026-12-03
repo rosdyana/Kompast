@@ -38,7 +38,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - The sidebar updates live: pages, projects and teams others create, rename, move or trash show up without a refresh.
 
 ### Boards & sprints
-- Backlog with sprint containers, drag-and-drop planning, inline quick-create and start/complete with carry-over. The backlog lists only open issues: an issue in a done status drops out of it, and stays on the board and table views.
+- Backlog with sprint containers, drag-and-drop planning, inline quick-create and start/complete with carry-over. The backlog lists only open issues: an issue in a done status drops out of it, and stays on the board and table views. Lists can be sorted by key, title or status (remembered per project in the browser); drag reordering within the backlog needs Manual order.
 - Kanban boards with configurable sprint cycles and assignee swimlanes.
 - Stuck-card highlighting: set "stuck after N days" on a column and cards that have sat in that status longer get an amber badge.
 - Sprint table with inline editing and multi-column sort.
