@@ -37,5 +37,6 @@
   "emojiSearch": "Cari emoji",
   "emojiNoResults": "Emoji tidak ditemukan",
   "emojiQuick": "Reaksi cepat",
-  "insertEmoji": "Sisipkan emoji"
+  "insertEmoji": "Sisipkan emoji",
+  "imageUploadFailed": "Gambar gagal diunggah"
 }

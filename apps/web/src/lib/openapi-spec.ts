@@ -70,6 +70,7 @@ const comment = {
     authorId: { type: "string" },
     text: { type: "string" },
     createdAt: { type: "string", format: "date-time" },
+    editedAt: { type: "string", format: "date-time", nullable: true, description: "Set when the author last edited the comment; null if never edited." },
     reactions: { type: "array", items: commentReaction },
   },
 };
@@ -213,6 +214,18 @@ export function buildOpenApiSpec(serverUrl: string) {
           responses: { "201": { description: "Created" }, "401": problemJson, "404": problemJson },
         },
       },
+      "/api/v1/issues/{issueKey}/comments/{commentId}": {
+        parameters: [
+          { name: "issueKey", in: "path", required: true, schema: { type: "string" } },
+          { name: "commentId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        patch: {
+          summary: "Edit your own comment",
+          description: "Replaces the comment text. Only the author can edit; the previous version is kept in the comment's edit history. Editing to the same text is a no-op.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text"], properties: { text: { type: "string" } } } } } },
+          responses: { "200": { description: "OK. edited is false when the text was unchanged." }, "400": problemJson, "401": problemJson, "403": problemJson, "404": problemJson },
+        },
+      },
       "/api/v1/issues/{issueKey}/comments/{commentId}/reactions": {
         parameters: [
           { name: "issueKey", in: "path", required: true, schema: { type: "string" } },
@@ -284,6 +297,18 @@ export function buildOpenApiSpec(serverUrl: string) {
           summary: "Add a comment to a page",
           requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text"], properties: { text: { type: "string" }, blockId: { type: "string" } } } } } },
           responses: { "201": { description: "Created" }, "401": problemJson, "404": problemJson },
+        },
+      },
+      "/api/v1/pages/{pageId}/comments/{commentId}": {
+        parameters: [
+          { name: "pageId", in: "path", required: true, schema: { type: "string" } },
+          { name: "commentId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        patch: {
+          summary: "Edit your own doc comment",
+          description: "Replaces the comment text. Only the author can edit; the previous version is kept in the comment's edit history. Editing to the same text is a no-op.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text"], properties: { text: { type: "string" } } } } } },
+          responses: { "200": { description: "OK. edited is false when the text was unchanged." }, "400": problemJson, "401": problemJson, "403": problemJson, "404": problemJson },
         },
       },
       "/api/v1/pages/{pageId}/links": {

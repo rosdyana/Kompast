@@ -40,6 +40,7 @@
   "pageDetail": {
     "favoriteOn": "Hapus dari favorit",
     "favoriteOff": "Tambah ke favorit",
+    "edit": "Ubah",
     "share": "Bagikan",
     "templateBadge": "Templat",
     "makeTemplate": "Jadikan templat",
@@ -73,6 +74,7 @@
     "linkCopied": "Tautan disalin",
     "versionHistory": "Riwayat versi",
     "fullWidth": "Lebar penuh",
+    "exportPdf": "Ekspor sebagai PDF",
     "editedAgo": "Diedit {{time}}",
     "createdBy": "Dibuat oleh {{name}}",
     "createdAgo": "Dibuat {{time}}",

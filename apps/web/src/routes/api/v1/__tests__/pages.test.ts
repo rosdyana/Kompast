@@ -6,6 +6,7 @@ import { getAuth } from "../../../../lib/auth";
 import { Route as PagesRoute } from "../pages";
 import { Route as PageItemRoute } from "../pages.$pageId";
 import { Route as PageCommentsRoute } from "../pages.$pageId.comments";
+import { Route as PageCommentItemRoute } from "../pages.$pageId.comments.$commentId";
 import { Route as PageLinksRoute } from "../pages.$pageId.links";
 import { Route as PagePermissionsRoute } from "../pages.$pageId.permissions";
 import { Route as IssuesRoute } from "../issues";
@@ -20,6 +21,7 @@ interface Handlers {
 const pagesHandlers = PagesRoute.options.server!.handlers as Handlers;
 const pageItemHandlers = PageItemRoute.options.server!.handlers as Handlers;
 const pageCommentsHandlers = PageCommentsRoute.options.server!.handlers as Handlers;
+const pageCommentItemHandlers = PageCommentItemRoute.options.server!.handlers as Handlers & { PATCH: Handler };
 const pageLinksHandlers = PageLinksRoute.options.server!.handlers as Handlers;
 const pagePermissionsHandlers = PagePermissionsRoute.options.server!.handlers as unknown as Record<"GET" | "PUT" | "DELETE", Handlers["GET"]>;
 const issuesHandlers = IssuesRoute.options.server!.handlers as Handlers;
@@ -299,6 +301,65 @@ describe("/api/v1/pages", () => {
     const list = await listRes.json();
     expect(list.data).toHaveLength(1);
     expect(list.data[0].text).toBe("Nice doc");
+  });
+
+  it("PATCH edits the author's own doc comment and keeps the old text as a revision; another member gets 403, a comment on another page 404", async () => {
+    const page = await (
+      await pagesHandlers.POST({ request: req("http://x/api/v1/pages", { method: "POST", token, body: { title: "Editable doc" } }), params: {} })
+    ).json();
+    const otherPage = await (
+      await pagesHandlers.POST({ request: req("http://x/api/v1/pages", { method: "POST", token, body: { title: "Other doc" } }), params: {} })
+    ).json();
+
+    const commentsUrl = `http://x/api/v1/pages/${page.id}/comments`;
+    await pageCommentsHandlers.POST({
+      request: req(commentsUrl, { method: "POST", token, body: { text: "first draft" } }),
+      params: { pageId: page.id },
+    });
+    const commentId = (await (await pageCommentsHandlers.GET({ request: req(commentsUrl, { token }), params: { pageId: page.id } })).json()).data[0].id as string;
+    const editUrl = `${commentsUrl}/${commentId}`;
+
+    const patched = await pageCommentItemHandlers.PATCH({
+      request: req(editUrl, { method: "PATCH", token, body: { text: "final text" } }),
+      params: { pageId: page.id, commentId },
+    });
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toEqual({ id: commentId, edited: true });
+
+    const listed = await (await pageCommentsHandlers.GET({ request: req(commentsUrl, { token }), params: { pageId: page.id } })).json();
+    expect(listed.data[0].text).toBe("final text");
+    expect(listed.data[0].editedAt).toEqual(expect.any(String));
+    const revisions = await admin.select().from(schema.pageCommentRevision).where(eq(schema.pageCommentRevision.commentId, commentId));
+    expect(revisions).toHaveLength(1);
+
+    const wrongPage = await pageCommentItemHandlers.PATCH({
+      request: req(`http://x/api/v1/pages/${otherPage.id}/comments/${commentId}`, { method: "PATCH", token, body: { text: "nope" } }),
+      params: { pageId: otherPage.id, commentId },
+    });
+    expect(wrongPage.status).toBe(404);
+
+    // A second org member is not the author, so the core check refuses them.
+    const mateId = `${userId}-mate`;
+    try {
+      await admin.insert(schema.user).values({ id: mateId, name: "Mate", email: `${mateId}@example.com` });
+      await admin.insert(schema.member).values({ id: id("mem"), organizationId: orgId, userId: mateId, role: "member" });
+      await admin.insert(schema.teamMember).values({ id: `tmem-${mateId}`, teamId, userId: mateId, membershipKey: `${teamId}:${mateId}` });
+      const auth = await getAuth();
+      const mateToken = (await auth.api.createApiKey({ body: { userId: mateId, permissions: { pages: ["read", "write"] }, metadata: { organizationId: orgId } } })).key;
+
+      const forbidden = await pageCommentItemHandlers.PATCH({
+        request: req(editUrl, { method: "PATCH", token: mateToken, body: { text: "hijacked" } }),
+        params: { pageId: page.id, commentId },
+      });
+      expect(forbidden.status).toBe(403);
+      const stillFinal = await (await pageCommentsHandlers.GET({ request: req(commentsUrl, { token }), params: { pageId: page.id } })).json();
+      expect(stillFinal.data[0].text).toBe("final text");
+    } finally {
+      await admin.delete(schema.apikey).where(eq(schema.apikey.referenceId, mateId));
+      await admin.delete(schema.teamMember).where(eq(schema.teamMember.userId, mateId));
+      await admin.delete(schema.member).where(eq(schema.member.userId, mateId));
+      await admin.delete(schema.user).where(eq(schema.user.id, mateId));
+    }
   });
 
   it("links a page to an issue and unlinks it", async () => {

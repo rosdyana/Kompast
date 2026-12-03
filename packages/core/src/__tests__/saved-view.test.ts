@@ -75,6 +75,7 @@ describe("saved views", () => {
         swimlaneBy: "none",
         sort: [{ field: "priority", direction: "desc" }],
         filters: [],
+        statusOrder: [],
       }),
     );
 
@@ -84,6 +85,7 @@ describe("saved views", () => {
       swimlaneBy: "none",
       sort: [{ field: "priority", direction: "desc" }],
       filters: [],
+      statusOrder: [],
     });
   });
 
@@ -93,6 +95,7 @@ describe("saved views", () => {
       swimlaneBy: "none",
       sort: [{ field: "priority", direction: "desc" }],
       filters: [],
+      statusOrder: [],
     });
     // The legacy "rank" sortBy value becomes "manual" — see saved-view.ts's SortField doc comment.
     expect(normalizeTableViewConfig({ groupBy: "column", sortBy: "rank", sortDir: "asc" })).toEqual({
@@ -100,6 +103,7 @@ describe("saved views", () => {
       swimlaneBy: "none",
       sort: [{ field: "manual", direction: "asc" }],
       filters: [],
+      statusOrder: [],
     });
   });
 
@@ -109,6 +113,7 @@ describe("saved views", () => {
       swimlaneBy: "assignee" as const,
       sort: [{ field: "points" as const, direction: "asc" as const }],
       filters: [],
+      statusOrder: [],
     };
     expect(normalizeTableViewConfig(current)).toEqual(current);
     expect(normalizeTableViewConfig(null)).toEqual(DEFAULT_TABLE_VIEW_CONFIG);

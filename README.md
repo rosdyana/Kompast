@@ -28,7 +28,10 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - Spaces: shared **Workspace** docs, team and project docs, and a **Private** space visible only to you.
 - Share a private page with specific people and it moves to **Shared**, sub-pages included.
 - Per-page access lists, version history, templates, trash and restore, share links (sign-in required by default; public links only after a confirmation), `@mention` backlinks and live board embeds.
+- Export a doc as PDF (browser print): the **Page actions** menu's "Export as PDF" opens the browser print dialog on the live page, so mermaid diagrams and images print as on screen. Sidebar, toolbar, comments and editor handles are left out, and the output is always light-themed.
+- Paste or drag-drop an image file (PNG, JPEG, GIF, WebP) into a doc, a doc comment, an issue description or an issue comment: it uploads and shows inline. Doc images are stored with the page; issue images are stored as issue attachments.
 - Mermaid diagrams: a code block in the `mermaid` language (or `/diagram`) renders as a live diagram under its source, in the editor and on guest share links.
+- Edit your own issue and doc comments. An edited comment shows "(edited)"; clicking it lists every earlier version, and an issue's History tab records the edit. Editing works from the UI, REST (`PATCH …/comments/{id}`) and MCP (`edit_issue_comment`, `edit_page_comment`).
 - `@mention` people in a doc body or a doc comment: they get a notification if they can see the page. Comments render the same rich text as issue comments.
 - `@`-mention an issue in a doc body (by key or title), or paste an issue link from this instance, and it becomes an issue chip. The paste is resolved with the reader's own visibility, so an issue they can't see stays a plain link. Board cards, table and backlog rows, and embedded board views have a Copy link action.
 - Team docs: any team member can write one; members can trash or delete only their own, team admins any.

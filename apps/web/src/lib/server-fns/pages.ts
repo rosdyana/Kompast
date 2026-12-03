@@ -21,6 +21,8 @@ import {
   canAccessPage,
   filterAccessiblePages,
   addPageComment,
+  updatePageComment,
+  listPageCommentRevisions,
   notifyPageBodyMention,
   listPageComments,
   resolvePageComment,
@@ -54,6 +56,29 @@ import {
   UserFacingError,
 } from "@kompast/core";
 import { requireAuthContext } from "../session";
+import { requestPageAssetUpload } from "@kompast/storage/page-assets";
+
+const PAGE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+
+/**
+ * Presigns an upload for an image pasted or dropped into a doc (edit access)
+ * or a page comment (comment access). The image is stored under the page, so
+ * /api/page-assets serves it to exactly the people who can see the page.
+ */
+export const requestPageImageUploadFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      pageId: z.string(),
+      contentType: z.enum(PAGE_IMAGE_TYPES),
+      sizeBytes: z.number().int().positive().max(20 * 1024 * 1024),
+      purpose: z.enum(["content", "comment"]),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    await withAuthorizedTenant(ctx, (tx) => requirePageAccess(tx, data.pageId, ctx, data.purpose === "content" ? "edit" : "comment"));
+    return requestPageAssetUpload(data.pageId, data.contentType);
+  });
 
 export const listPageTreeFn = createServerFn({ method: "GET" }).handler(async () => {
   const ctx = await requireAuthContext();
@@ -352,6 +377,49 @@ export const addPageCommentFn = createServerFn({ method: "POST" })
         // The refine above guarantees one of the two is present.
         bodyJson: data.bodyJson ? (data.bodyJson as Json) : { text: data.text ?? "" },
       });
+    });
+  });
+
+const updatePageCommentSchema = z.object({
+  pageId: z.string(),
+  commentId: z.string(),
+  bodyJson: z.array(z.any()).min(1),
+});
+
+/**
+ * Edits the caller's own doc comment. The comment must belong to the page in
+ * the request, so a comment id from another page can't be edited through this one.
+ */
+export const updatePageCommentFn = createServerFn({ method: "POST" })
+  .validator(updatePageCommentSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, async (tx) => {
+      await requirePageAccess(tx, data.pageId, ctx, "comment");
+      const [comment] = await tx
+        .select({ pageId: schema.pageComment.pageId })
+        .from(schema.pageComment)
+        .where(eq(schema.pageComment.id, data.commentId));
+      if (!comment || comment.pageId !== data.pageId) throw notFound();
+      return updatePageComment(tx, { commentId: data.commentId, actorId: ctx.userId, bodyJson: data.bodyJson as Json });
+    });
+  });
+
+const listPageCommentRevisionsSchema = z.object({ pageId: z.string(), commentId: z.string() });
+
+/** Prior bodies of a doc comment, newest first. Needs view access to the page, the same bar as reading its comments. */
+export const listPageCommentRevisionsFn = createServerFn({ method: "POST" })
+  .validator(listPageCommentRevisionsSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, async (tx) => {
+      await requirePageAccess(tx, data.pageId, ctx, "view");
+      const [comment] = await tx
+        .select({ pageId: schema.pageComment.pageId })
+        .from(schema.pageComment)
+        .where(eq(schema.pageComment.id, data.commentId));
+      if (!comment || comment.pageId !== data.pageId) throw notFound();
+      return listPageCommentRevisions(tx, data.commentId);
     });
   });
 

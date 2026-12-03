@@ -51,6 +51,18 @@ export const getSprintDetailFn = createServerFn({ method: "GET" })
     });
   });
 
+/**
+ * Issue ids only, for merging another sprint's membership into the Sprint Hub
+ * table. Deliberately not getSprintDetailFn, which also creates retro pages.
+ */
+export const listSprintIssueIdsFn = createServerFn({ method: "GET" })
+  .validator((sprintId: string) => sprintId)
+  .handler(async ({ data: sprintId }) => {
+    const ctx = await requireAuthContext();
+    const issues = await withAuthorizedTenant(ctx, (tx) => listSprintIssues(tx, sprintId));
+    return issues.map((i) => ({ id: i.id }));
+  });
+
 const reorderSprintIssueSchema = z.object({
   sprintId: z.string(),
   issueId: z.string(),

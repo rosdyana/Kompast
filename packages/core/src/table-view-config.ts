@@ -10,7 +10,7 @@
  */
 
 /** "manual" sorts by the table's own drag-and-drop rank (issue.rank, or sprint_issue.rank in the Sprint Review context) rather than any issue field. */
-export type SortField = "manual" | "priority" | "dueDate" | "points" | "key" | "epic" | "label";
+export type SortField = "manual" | "priority" | "dueDate" | "points" | "key" | "epic" | "label" | "status";
 
 export interface SortRule {
   field: SortField;
@@ -55,6 +55,14 @@ export interface TableViewConfig {
   sort: SortRule[];
   /** ANDed together — every condition must match for a row to show. No OR/grouping (deliberately out of scope). */
   filters: FilterCondition[];
+  /**
+   * User-chosen order of board columns (board_column ids) used by the table's
+   * "status" sort and status grouping. Shared by everyone viewing the board
+   * (it lives on the board's table saved_view). Empty = the board's own column
+   * order. Stale ids are dropped and new columns appended by resolveStatusOrder.
+   * Kanban keeps using board_column.order.
+   */
+  statusOrder: string[];
 }
 
 export const DEFAULT_TABLE_VIEW_CONFIG: TableViewConfig = {
@@ -62,6 +70,7 @@ export const DEFAULT_TABLE_VIEW_CONFIG: TableViewConfig = {
   swimlaneBy: "none",
   sort: [{ field: "manual", direction: "asc" }],
   filters: [],
+  statusOrder: [],
 };
 
 /** The shape every saved_view.config row had before multi-sort/filters shipped. */
@@ -84,13 +93,38 @@ export function normalizeTableViewConfig(raw: unknown): TableViewConfig {
   const groupBy = config.groupBy ?? DEFAULT_TABLE_VIEW_CONFIG.groupBy;
   const swimlaneBy = config.swimlaneBy ?? DEFAULT_TABLE_VIEW_CONFIG.swimlaneBy;
   const filters = Array.isArray(config.filters) ? (config.filters as FilterCondition[]) : [];
+  const statusOrder = Array.isArray(config.statusOrder) ? config.statusOrder.filter((id): id is string => typeof id === "string") : [];
 
   if (Array.isArray(config.sort) && config.sort.length > 0) {
-    return { groupBy, swimlaneBy, sort: config.sort, filters };
+    return { groupBy, swimlaneBy, sort: config.sort, filters, statusOrder };
   }
   if (config.sortBy) {
     const field: SortField = config.sortBy === "rank" ? "manual" : config.sortBy;
-    return { groupBy, swimlaneBy, sort: [{ field, direction: config.sortDir ?? "asc" }], filters };
+    return { groupBy, swimlaneBy, sort: [{ field, direction: config.sortDir ?? "asc" }], filters, statusOrder };
   }
-  return { groupBy, swimlaneBy, sort: DEFAULT_TABLE_VIEW_CONFIG.sort, filters };
+  return { groupBy, swimlaneBy, sort: DEFAULT_TABLE_VIEW_CONFIG.sort, filters, statusOrder };
+}
+
+/**
+ * The effective status (board column) order for a table view: ids from the
+ * saved `statusOrder` that still exist on the board (in saved order, deduped),
+ * followed by any columns not yet in it, in the board's own column order.
+ */
+export function resolveStatusOrder(columnIds: string[], statusOrder: string[]): string[] {
+  const existing = new Set(columnIds);
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const id of statusOrder) {
+    if (existing.has(id) && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  for (const id of columnIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  return ordered;
 }

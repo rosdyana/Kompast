@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sortIssues } from "../table-view-utils";
 
-const base = { rank: "a0", priority: "medium", dueDate: null, storyPoints: null };
+const base = { columnId: "todo", rank: "a0", priority: "medium", dueDate: null, storyPoints: null };
 const issues = [
   { ...base, keySeq: 1, epicId: "e-zeta", labels: ["ui"] },
   { ...base, keySeq: 2, epicId: null, labels: [] },
@@ -28,5 +28,35 @@ describe("sortIssues: epic and label", () => {
     expect(asc.map((i) => i.keySeq)).toEqual([3, 4, 1, 2]);
     const desc = sortIssues(issues, [{ field: "label", direction: "desc" }], {});
     expect(desc.map((i) => i.keySeq)).toEqual([1, 4, 3, 2]);
+  });
+});
+
+describe("sortIssues: status", () => {
+  const statusRank = new Map([
+    ["todo", 0],
+    ["doing", 1],
+    ["done", 2],
+  ]);
+  const byStatus = [
+    { ...base, keySeq: 1, columnId: "doing" },
+    { ...base, keySeq: 2, columnId: "todo" },
+    { ...base, keySeq: 3, columnId: "done" },
+    { ...base, keySeq: 4, columnId: "todo" },
+  ];
+
+  it("sorts ascending by status rank, ties broken by the next rule", () => {
+    const asc = sortIssues(byStatus, [{ field: "status", direction: "asc" }, { field: "key", direction: "asc" }], {}, new Map(), statusRank);
+    expect(asc.map((i) => i.keySeq)).toEqual([2, 4, 1, 3]);
+  });
+
+  it("sorts descending by status rank (reversed)", () => {
+    const desc = sortIssues(byStatus, [{ field: "status", direction: "desc" }, { field: "key", direction: "asc" }], {}, new Map(), statusRank);
+    expect(desc.map((i) => i.keySeq)).toEqual([3, 1, 2, 4]);
+  });
+
+  it("puts a column missing from the rank map last ascending, without NaN from Infinity arithmetic", () => {
+    const withUnknown = [...byStatus, { ...base, keySeq: 5, columnId: "gone" }, { ...base, keySeq: 6, columnId: "gone" }];
+    const asc = sortIssues(withUnknown, [{ field: "status", direction: "asc" }, { field: "key", direction: "asc" }], {}, new Map(), statusRank);
+    expect(asc.map((i) => i.keySeq)).toEqual([2, 4, 1, 3, 5, 6]);
   });
 });

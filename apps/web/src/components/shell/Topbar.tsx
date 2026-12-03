@@ -15,7 +15,7 @@ export function Topbar({ canCreateIssue }: { canCreateIssue: boolean }) {
   const crumbs = chrome?.crumbs ?? [];
 
   return (
-    <header className="flex h-11 flex-none items-center gap-2 border-b border-border bg-bg px-2 sm:px-3">
+    <header className="flex h-11 flex-none items-center gap-2 border-b border-border bg-bg px-2 sm:px-3 print:hidden">
       <IconButton aria-label={t("openSidebar")} onClick={toggle} className="md:hidden">
         <Menu size={17} strokeWidth={1.75} />
       </IconButton>

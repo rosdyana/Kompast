@@ -22,6 +22,7 @@ export const Route = createFileRoute("/api/v1/pages/$pageId/comments")({
                 authorId: c.authorId,
                 text: toPlainText(c.bodyJson),
                 createdAt: c.createdAt.toISOString(),
+                editedAt: c.editedAt?.toISOString() ?? null,
               })),
             });
           });

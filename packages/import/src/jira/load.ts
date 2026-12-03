@@ -1979,7 +1979,15 @@ async function syncExistingIssue(sp: Tx, issueId: string, issue: JiraIssue, env:
   const kompastEdits = await sp
     .select({ field: schema.issueHistory.field })
     .from(schema.issueHistory)
-    .where(and(eq(schema.issueHistory.issueId, issueId), sql`${schema.issueHistory.origin} <> 'import'`, sql`${schema.issueHistory.createdAt} > ${ctx.previousSyncedAt.toISOString()}::timestamptz`));
+    .where(
+      and(
+        eq(schema.issueHistory.issueId, issueId),
+        sql`${schema.issueHistory.origin} <> 'import'`,
+        sql`${schema.issueHistory.createdAt} > ${ctx.previousSyncedAt.toISOString()}::timestamptz`,
+        // A comment edit is logged on the issue's history but changes no issue field, so it can't conflict with JIRA.
+        sql`${schema.issueHistory.field} <> 'comment_edited'`,
+      ),
+    );
   const kompastFields = [...new Set(kompastEdits.map((r) => r.field))].sort();
   if (kompastFields.length > 0 && jiraChanged.size > 0) out.notes.conflicts.push({ issueKey: key, fields: kompastFields });
 

@@ -134,7 +134,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
 
   async function updateSwimlaneBy(swimlaneBy: "none" | "assignee") {
     await updateTableViewFn({
-      data: { viewId: data.tableView.id, groupBy: tableViewConfig.groupBy, swimlaneBy, sort: tableViewConfig.sort, filters: tableViewConfig.filters },
+      data: { viewId: data.tableView.id, groupBy: tableViewConfig.groupBy, swimlaneBy, sort: tableViewConfig.sort, filters: tableViewConfig.filters, statusOrder: tableViewConfig.statusOrder },
     });
     await router.invalidate();
   }

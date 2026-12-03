@@ -543,4 +543,38 @@ describe("/api/mcp", () => {
     expect(await callOk(token, "list_notifications", { unreadOnly: true })).toEqual([]);
     expect((await callOk(token, "mark_notifications_read")).ok).toBe(true);
   });
+
+  it("edit_issue_comment replaces the caller's own comment text, keeps the old text as a revision, and refuses a comment from another issue", async () => {
+    const created = await callOk(token, "create_issue", { projectKey, title: "MCP edit" });
+    const other = await callOk(token, "create_issue", { projectKey, title: "MCP edit other" });
+    const comment = await callOk(token, "comment_issue", { issueKey: created.key, text: "first wording" });
+
+    expect(await callOk(token, "edit_issue_comment", { issueKey: created.key, commentId: comment.id, text: "second wording" })).toMatchObject({ edited: true });
+    const listed = await callOk(token, "list_issue_comments", { issueKey: created.key });
+    expect(listed[0].text).toBe("second wording");
+    expect(listed[0].editedAt).toEqual(expect.any(String));
+
+    const [rev] = await admin.select().from(schema.issueCommentRevision).where(eq(schema.issueCommentRevision.commentId, comment.id));
+    expect(rev?.origin).toBe("mcp");
+    expect(rev?.originClient).toBe("mcp");
+
+    const wrong = await callTool(token, "edit_issue_comment", { issueKey: other.key, commentId: comment.id, text: "nope" });
+    expect(wrong.body.result.isError).toBe(true);
+  });
+
+  it("edit_page_comment replaces the caller's own doc comment text and keeps the old body as a revision", async () => {
+    const page = await callOk(token, "create_page", { title: "MCP edit doc" });
+    const otherPage = await callOk(token, "create_page", { title: "MCP edit doc other" });
+    const comment = await callOk(token, "comment_page", { pageId: page.id, text: "draft" });
+
+    expect(await callOk(token, "edit_page_comment", { pageId: page.id, commentId: comment.id, text: "final" })).toMatchObject({ edited: true });
+    const listed = await callOk(token, "list_page_comments", { pageId: page.id });
+    expect(listed[0]).toMatchObject({ text: "final", editedAt: expect.any(String) });
+
+    const [rev] = await admin.select().from(schema.pageCommentRevision).where(eq(schema.pageCommentRevision.commentId, comment.id));
+    expect(rev?.bodyJson).toEqual({ text: "draft" });
+
+    const wrong = await callTool(token, "edit_page_comment", { pageId: otherPage.id, commentId: comment.id, text: "nope" });
+    expect(wrong.body.result.isError).toBe(true);
+  });
 });

@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ClientOnly, useLoaderData } from "@tanstack/react-router";
 import { ChevronDown, Mail, Sparkles, X } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
@@ -10,7 +10,7 @@ import { FormField, TextArea, TextField } from "@kompast/ui/Input";
 import { SelectMenu } from "@kompast/ui/SelectMenu";
 import { SkeletonRows } from "@kompast/ui/EmptyState";
 import { useTranslation } from "@kompast/i18n";
-import { listSprintsFn, getSprintDetailFn, sendSprintSummaryEmailFn } from "@/lib/server-fns/sprints";
+import { listSprintsFn, listSprintIssueIdsFn, getSprintDetailFn, sendSprintSummaryEmailFn } from "@/lib/server-fns/sprints";
 import { getPageEditorAccessFn } from "@/lib/server-fns/pages";
 import { streamAiCompletion } from "@/lib/ai-stream-client";
 import { DocEditor } from "@/components/docs/Editor";
@@ -22,27 +22,40 @@ import { formatShortDate, useIntlLocale, type BoardData } from "./project-shared
  * project-level saved-view config) filtered to this sprint's issues. Each
  * issue carries its sprint-scoped manual rank (sprint_issue.rank) so the
  * "Manual order" sort/drag uses it instead of the global issue.rank.
+ *
+ * extraIssueIds (the next sprint's issues, when included) are merged in so
+ * they land in their status group. They have no rank in this sprint, and
+ * while any are actually shown manual drag is off: a reorder would write
+ * sprint_issue.rank for the selected sprint only.
  */
 function SprintReviewTable({
   boardData,
   sprintId,
   sprintIssues,
+  extraIssueIds,
   onReordered,
 }: {
   boardData: BoardData;
   sprintId: string;
   sprintIssues: { id: string; sprintRank: string | null }[];
+  extraIssueIds: string[];
   onReordered: () => void;
 }) {
+  const { t } = useTranslation("board");
   const sprintRankByIssueId = new Map(sprintIssues.map((i) => [i.id, i.sprintRank]));
+  const boardIssueIds = new Set(boardData.columns.flatMap((c) => c.issues.map((i) => i.id)));
+  const extraRowIds = new Set(extraIssueIds.filter((id) => !sprintRankByIssueId.has(id) && boardIssueIds.has(id)));
   const filtered: BoardData = {
     ...boardData,
     columns: boardData.columns.map((c) => ({
       ...c,
-      issues: c.issues.filter((i) => sprintRankByIssueId.has(i.id)).map((i) => ({ ...i, sprintRank: sprintRankByIssueId.get(i.id) ?? null })),
+      issues: c.issues
+        .filter((i) => sprintRankByIssueId.has(i.id) || extraRowIds.has(i.id))
+        .map((i) => ({ ...i, sprintRank: sprintRankByIssueId.get(i.id) ?? null })),
     })),
   };
-  return <TableView data={filtered} sprintContext={{ sprintId, onReordered }} />;
+  const reorderDisabledReason = extraRowIds.size > 0 ? t("tableView.reorderDisabledNextSprint") : undefined;
+  return <TableView data={filtered} sprintContext={{ sprintId, onReordered, reorderDisabledReason }} />;
 }
 
 type SubTabKey = "review" | "action" | "retro";
@@ -87,6 +100,33 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
   const [emailSending, setEmailSending] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [emailSentMessage, setEmailSentMessage] = useState<string | null>(null);
+  const [includeNextSprint, setIncludeNextSprint] = useState(true);
+  const [nextSprintIssueIds, setNextSprintIssueIds] = useState<string[]>([]);
+
+  // The next sprint is the lowest-numbered future sprint other than the selected one. Nothing is merged when the selected sprint is closed.
+  const nextSprint = useMemo(() => {
+    const current = sprints?.find((s) => s.id === selectedSprintId);
+    if (!sprints || !current || current.state === "closed") return null;
+    return sprints.filter((s) => s.state === "future" && s.id !== selectedSprintId).sort((a, b) => a.number - b.number)[0] ?? null;
+  }, [sprints, selectedSprintId]);
+  const nextSprintId = nextSprint?.id ?? null;
+
+  // Issue ids only (listSprintIssueIdsFn), not getSprintDetailFn, which would create retro pages for the next sprint.
+  useEffect(() => {
+    setNextSprintIssueIds([]);
+    if (!nextSprintId) return;
+    let cancelled = false;
+    listSprintIssueIdsFn({ data: nextSprintId })
+      .then((rows) => {
+        if (!cancelled) setNextSprintIssueIds(rows.map((r) => r.id));
+      })
+      .catch(() => {
+        if (!cancelled) setNextSprintIssueIds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nextSprintId]);
 
   useEffect(() => {
     listSprintsFn({ data: boardId }).then((list) => {
@@ -173,6 +213,12 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
           value={selectedSprintId}
           onSelect={(v) => setSelectedSprintId(v)}
         />
+        {nextSprint && (
+          <label className="flex items-center gap-1.5 type-small text-text-2">
+            <input type="checkbox" checked={includeNextSprint} onChange={(e) => setIncludeNextSprint(e.target.checked)} />
+            {t("tableView.includeNextSprint", { name: nextSprint.name })}
+          </label>
+        )}
         {selected && (selected.startAt || selected.endAt) && (
           <span className="type-small text-text-3">
             {formatShortDate(selected.startAt, locale) ?? "?"} – {formatShortDate(selected.endAt, locale) ?? "?"}
@@ -229,6 +275,7 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
               boardData={data}
               sprintId={selectedSprintId!}
               sprintIssues={detail.issues.map((i) => ({ id: i.id, sprintRank: i.sprintRank ?? null }))}
+              extraIssueIds={includeNextSprint ? nextSprintIssueIds : []}
               onReordered={() => refreshDetail(selectedSprintId!)}
             />
           ) : (

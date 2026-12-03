@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter, Link, useLoaderData } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Layers, Link2, Pencil, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Pencil, Plus, X } from "lucide-react";
 import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
@@ -9,8 +9,9 @@ import { Lozenge, StatusDot } from "@kompast/ui/Lozenge";
 import { IssueTypeIcon } from "@kompast/ui/IssueTypeIcon";
 import { PriorityIcon } from "@kompast/ui/PriorityIcon";
 import { SelectMenu, type SelectOption } from "@kompast/ui/SelectMenu";
+import { Popover } from "@kompast/ui/Popover";
 import { useToast } from "@kompast/ui/Toast";
-import { normalizeTableViewConfig, type SortField, type SortRule } from "@kompast/core/table-view-config";
+import { normalizeTableViewConfig, resolveStatusOrder, type SortField, type SortRule } from "@kompast/core/table-view-config";
 import { useTranslation, type SupportedLocale } from "@kompast/i18n";
 import { getProjectBoardFn, updateTableViewFn } from "@/lib/server-fns/projects";
 import { reorderSprintIssueFn } from "@/lib/server-fns/sprints";
@@ -36,7 +37,7 @@ type FlatIssue = BaseIssue & { columnId: string; columnName: string; columnColor
 type Patch = Partial<Pick<FlatIssue, "title" | "typeId" | "statusId" | "columnId" | "columnName" | "columnColor" | "assigneeId" | "epicId" | "priority" | "storyPoints" | "dueDate">>;
 
 const INTL_LOCALE: Record<SupportedLocale, string> = { en: "en-US", id: "id-ID", "zh-Hant": "zh-Hant-TW" };
-const SORT_FIELDS: SortField[] = ["manual", "priority", "dueDate", "points", "key", "epic", "label"];
+const SORT_FIELDS: SortField[] = ["manual", "priority", "dueDate", "points", "key", "epic", "label", "status"];
 const SORT_FIELD_LABEL_KEY: Record<SortField, string> = {
   manual: "tableView.sortByManual",
   priority: "tableView.sortByPriority",
@@ -45,6 +46,7 @@ const SORT_FIELD_LABEL_KEY: Record<SortField, string> = {
   key: "tableView.sortByKey",
   epic: "tableView.sortByEpic",
   label: "tableView.sortByLabel",
+  status: "tableView.sortByStatus",
 };
 
 /** Date-only value as YYYY-MM-DD in local time (what <input type="date"> reads/writes). */
@@ -492,7 +494,14 @@ function ToolbarPicker({
   );
 }
 
-export function TableView({ data, sprintContext }: { data: BoardData; sprintContext?: { sprintId: string; onReordered?: () => void } }) {
+export function TableView({
+  data,
+  sprintContext,
+}: {
+  data: BoardData;
+  /** reorderDisabledReason: set when the rows can't be manually reordered (e.g. the next sprint's issues are merged in); shown in place of the usual hint. */
+  sprintContext?: { sprintId: string; onReordered?: () => void; reorderDisabledReason?: string };
+}) {
   const { t, i18n } = useTranslation("board");
   const intlLocale = INTL_LOCALE[i18n.language as SupportedLocale] ?? "en-US";
   const router = useRouter();
@@ -525,14 +534,25 @@ export function TableView({ data, sprintContext }: { data: BoardData; sprintCont
   );
   const filtered = applyFilters(flat, config.filters);
   const epicTitleById = useMemo(() => new Map(data.candidateEpics.map((e) => [e.id, e.title])), [data.candidateEpics]);
-  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById);
+  // Status order is shared per board (saved on the table view); stale ids drop out and new columns append.
+  const statusIds = resolveStatusOrder(data.columns.map((c) => c.id), config.statusOrder);
+  const statusRankByColumnId = new Map(statusIds.map((id, i) => [id, i]));
+  const columnsById = new Map(data.columns.map((c) => [c.id, c]));
+  const orderedColumns = statusIds.flatMap((id) => {
+    const col = columnsById.get(id);
+    return col ? [col] : [];
+  });
+  const statusSortDesc = config.sort[0]?.field === "status" && config.sort[0].direction === "desc";
+  const columnGroupOrder = statusSortDesc ? [...orderedColumns].reverse() : orderedColumns;
+
+  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById, statusRankByColumnId);
   const orderedIssueIds = sorted.map((i) => i.id);
 
   const groups: { key: string; label: string; lead?: ReactNode; issues: FlatIssue[] }[] =
     config.groupBy === "none"
       ? [{ key: "all", label: "", issues: sorted }]
       : config.groupBy === "column"
-        ? data.columns
+        ? columnGroupOrder
             .map((col) => ({ key: col.id, label: col.name, lead: <StatusDot color={col.color} />, issues: sorted.filter((i) => i.columnId === col.id) }))
             .filter((g) => g.issues.length > 0)
         : Object.values(
@@ -555,7 +575,7 @@ export function TableView({ data, sprintContext }: { data: BoardData; sprintCont
     setError(null);
     try {
       await updateTableViewFn({
-        data: { viewId: data.tableView.id, groupBy: next.groupBy, swimlaneBy: next.swimlaneBy, sort: next.sort, filters: next.filters },
+        data: { viewId: data.tableView.id, groupBy: next.groupBy, swimlaneBy: next.swimlaneBy, sort: next.sort, filters: next.filters, statusOrder: next.statusOrder },
       });
       await router.invalidate();
     } catch (err) {
@@ -570,7 +590,7 @@ export function TableView({ data, sprintContext }: { data: BoardData; sprintCont
     updateConfig({ sort: config.sort.filter((_, i) => i !== index) });
   }
 
-  const manualModeActive = sprintContext != null && config.sort.length === 1 && config.sort[0]?.field === "manual";
+  const manualModeActive = sprintContext != null && !sprintContext.reorderDisabledReason && config.sort.length === 1 && config.sort[0]?.field === "manual";
   const showDragColumn = sprintContext != null;
   const columnCount = 8 + (showDragColumn ? 1 : 0);
 
@@ -675,13 +695,20 @@ export function TableView({ data, sprintContext }: { data: BoardData; sprintCont
               onSelect={(f) => updateConfig({ sort: [...config.sort, { field: f as SortField, direction: "asc" }] })}
             />
           )}
+          {data.columns.length > 1 && (
+            <StatusOrderButton
+              columns={orderedColumns}
+              onReorder={(order) => updateConfig({ statusOrder: order })}
+              onReset={() => updateConfig({ statusOrder: [] })}
+            />
+          )}
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <FilterBuilder
             filters={config.filters}
             options={{ columns: data.columns.map((c) => ({ name: c.name, color: c.color })), users: [...usersById.entries()].map(([id, u]) => ({ id, name: u.name })), priorityLevels: data.priorityLevels, issueTypes: data.issueTypes }}
             onChange={(filters) => updateConfig({ filters })}
           />
-          {sprintContext && !manualModeActive && <span className="ml-2 text-[12.5px] text-text-3">{t("tableView.reorderDisabledHint")}</span>}
+          {sprintContext && !manualModeActive && <span className="ml-2 text-[12.5px] text-text-3">{sprintContext.reorderDisabledReason ?? t("tableView.reorderDisabledHint")}</span>}
           <span className="ml-auto text-[12.5px] tabular-nums text-text-3">{t("tableEdit.issueCount", { count: sorted.length })}</span>
         </div>
 
@@ -766,6 +793,92 @@ export function TableView({ data, sprintContext }: { data: BoardData; sprintCont
         </div>
       </div>
     </DndContext>
+  );
+}
+
+/**
+ * Popover with a drag-to-reorder list of the board's columns — the table's
+ * status order. Uses the same @dnd-kit/core-only pattern as TableRow
+ * (useDraggable + useDroppable, no sortable package) in its own DndContext,
+ * separate from the row-reorder context.
+ */
+function StatusOrderButton({
+  columns,
+  onReorder,
+  onReset,
+}: {
+  columns: { id: string; name: string; color: string }[];
+  onReorder: (order: string[]) => void;
+  onReset: () => void;
+}) {
+  const { t } = useTranslation("board");
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    if (activeId === overId) return;
+    const ids = columns.map((c) => c.id);
+    const overIndex = ids.indexOf(overId);
+    if (ids.indexOf(activeId) === -1 || overIndex === -1) return;
+    // Remove the dragged column, then insert it at the drop target's index: dropping onto a row lands it on that row's far side.
+    const next = ids.filter((id) => id !== activeId);
+    next.splice(overIndex, 0, activeId);
+    onReorder(next);
+  }
+
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-text-2 hover:bg-surface-3 hover:text-text"
+      >
+        <ListOrdered size={14} strokeWidth={1.75} />
+        {t("tableView.statusOrder")}
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} width={260} ariaLabel={t("tableView.statusOrder")}>
+        <div className="flex flex-col gap-1 p-2">
+          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+            {columns.map((col) => (
+              <StatusOrderRow key={col.id} column={col} />
+            ))}
+          </DndContext>
+          <button type="button" onClick={onReset} className="mt-1 h-8 rounded-[5px] px-1 text-left text-[13px] text-accent-text hover:bg-surface-3">
+            {t("tableView.resetStatusOrder")}
+          </button>
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+function StatusOrderRow({ column }: { column: { id: string; name: string; color: string } }) {
+  const { t } = useTranslation("board");
+  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({ id: column.id });
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: column.id });
+  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, opacity: isDragging ? 0.5 : 1 } : undefined;
+  return (
+    <div ref={setDropRef} style={style} className={cn("flex h-8 items-center gap-2 rounded-[5px] px-1 text-[13.5px] text-text", isOver && "bg-accent-soft")}>
+      <span
+        ref={setDragRef}
+        {...listeners}
+        {...attributes}
+        aria-label={t("tableEdit.dragHandle")}
+        className="grid h-7 w-5 flex-none cursor-grab place-items-center rounded text-text-3 hover:bg-surface-3 hover:text-text"
+      >
+        <GripVertical size={14} strokeWidth={1.75} />
+      </span>
+      <StatusDot color={column.color} />
+      <span className="truncate">{column.name}</span>
+    </div>
   );
 }
 
