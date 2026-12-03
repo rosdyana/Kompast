@@ -1,10 +1,11 @@
-import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter, Link, useLoaderData } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Pencil, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Pencil, Plus, X } from "lucide-react";
 import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
 import { CountPill } from "@kompast/ui/Badge";
+import { Button } from "@kompast/ui/Button";
 import { Lozenge, StatusDot } from "@kompast/ui/Lozenge";
 import { IssueTypeIcon } from "@kompast/ui/IssueTypeIcon";
 import { PriorityIcon } from "@kompast/ui/PriorityIcon";
@@ -15,7 +16,7 @@ import { normalizeTableViewConfig, resolveStatusOrder, type SortField, type Sort
 import { useTranslation, type SupportedLocale } from "@kompast/i18n";
 import { getProjectBoardFn, updateTableViewFn } from "@/lib/server-fns/projects";
 import { reorderSprintIssueFn } from "@/lib/server-fns/sprints";
-import { moveIssueFn } from "@/lib/server-fns/issues";
+import { moveIssueFn, setIssuesEpicFn } from "@/lib/server-fns/issues";
 import {
   updateIssueAssigneeFn,
   updateIssueDatesFn,
@@ -37,7 +38,7 @@ type FlatIssue = BaseIssue & { columnId: string; columnName: string; columnColor
 type Patch = Partial<Pick<FlatIssue, "title" | "typeId" | "statusId" | "columnId" | "columnName" | "columnColor" | "assigneeId" | "epicId" | "priority" | "storyPoints" | "dueDate">>;
 
 const INTL_LOCALE: Record<SupportedLocale, string> = { en: "en-US", id: "id-ID", "zh-Hant": "zh-Hant-TW" };
-const SORT_FIELDS: SortField[] = ["manual", "priority", "dueDate", "points", "key", "epic", "label", "status"];
+const SORT_FIELDS: SortField[] = ["manual", "priority", "dueDate", "points", "key", "epic", "label", "status", "title", "assignee"];
 const SORT_FIELD_LABEL_KEY: Record<SortField, string> = {
   manual: "tableView.sortByManual",
   priority: "tableView.sortByPriority",
@@ -47,6 +48,8 @@ const SORT_FIELD_LABEL_KEY: Record<SortField, string> = {
   epic: "tableView.sortByEpic",
   label: "tableView.sortByLabel",
   status: "tableView.sortByStatus",
+  title: "tableView.sortByTitle",
+  assignee: "tableView.sortByAssignee",
 };
 
 /** Date-only value as YYYY-MM-DD in local time (what <input type="date"> reads/writes). */
@@ -173,6 +176,8 @@ function TableRow({
   showDragHandle,
   dragEnabled,
   intlLocale,
+  selected,
+  onToggleSelect,
 }: {
   issue: FlatIssue;
   data: BoardData;
@@ -181,6 +186,9 @@ function TableRow({
   showDragHandle: boolean;
   dragEnabled: boolean;
   intlLocale: string;
+  selected: boolean;
+  /** shiftKey: extend the selection from the last toggled row to this one. */
+  onToggleSelect: (shiftKey: boolean) => void;
 }) {
   const { t } = useTranslation("board");
   const router = useRouter();
@@ -243,8 +251,25 @@ function TableRow({
     <tr
       ref={setDropRef}
       style={style}
-      className={cn("group/row kp-table-row border-b border-border bg-surface transition-colors hover:bg-surface-2", isOver && dragEnabled && "bg-accent-soft")}
+      className={cn(
+        "group/row kp-table-row border-b border-border bg-surface transition-colors hover:bg-surface-2",
+        selected && "bg-accent-soft/60",
+        isOver && dragEnabled && "bg-accent-soft",
+      )}
     >
+      <td className="w-8 pl-2.5">
+        <input
+          type="checkbox"
+          checked={selected}
+          aria-label={t("tableEdit.selectRow", { key: issueKey })}
+          onClick={(e) => {
+            e.preventDefault();
+            onToggleSelect(e.shiftKey);
+          }}
+          onChange={() => {}}
+          className={cn("cursor-pointer align-middle", !selected && "opacity-40 group-hover/row:opacity-100 focus-visible:opacity-100")}
+        />
+      </td>
       {showDragHandle && (
         <td className="w-7 pl-1.5">
           {dragEnabled ? (
@@ -510,6 +535,12 @@ export function TableView({
   const [error, setError] = useState<string | null>(null);
   const [reorderBusy, setReorderBusy] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const lastToggledRef = useRef<string | null>(null);
+  const [epicMenuOpen, setEpicMenuOpen] = useState(false);
+  const epicMenuRef = useRef<HTMLButtonElement>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toast = useToast();
   const config = normalizeTableViewConfig(data.tableView.config);
 
   const orgMembers = data.orgMembers;
@@ -545,7 +576,8 @@ export function TableView({
   const statusSortDesc = config.sort[0]?.field === "status" && config.sort[0].direction === "desc";
   const columnGroupOrder = statusSortDesc ? [...orderedColumns].reverse() : orderedColumns;
 
-  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById, statusRankByColumnId);
+  const assigneeNameById = useMemo(() => new Map([...usersById].map(([id, u]) => [id, u.name])), [usersById]);
+  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById, statusRankByColumnId, assigneeNameById);
   const orderedIssueIds = sorted.map((i) => i.id);
 
   const groups: { key: string; label: string; lead?: ReactNode; issues: FlatIssue[] }[] =
@@ -590,9 +622,73 @@ export function TableView({
     updateConfig({ sort: config.sort.filter((_, i) => i !== index) });
   }
 
+  // Rows in on-screen order (group by group, collapsed groups left out): what select-all and shift-click ranges cover.
+  const visibleIds = groups.flatMap((g) => (collapsed.has(g.key) ? [] : g.issues.map((i) => i.id)));
+  const visibleKey = visibleIds.join(",");
+  // Drop selected rows that are no longer shown (filtered out, collapsed, moved off the sprint).
+  useEffect(() => {
+    const shown = new Set(visibleKey ? visibleKey.split(",") : []);
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((id) => shown.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visibleKey]);
+  useEffect(() => {
+    if (selected.size === 0) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(new Set());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected.size]);
+
+  function toggleSelect(issueId: string, shiftKey: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const anchor = lastToggledRef.current;
+      if (shiftKey && anchor && anchor !== issueId && visibleIds.includes(anchor)) {
+        const i = visibleIds.indexOf(anchor);
+        const j = visibleIds.indexOf(issueId);
+        const [from, to] = i < j ? [i, j] : [j, i];
+        const turnOn = !prev.has(issueId);
+        for (const id of visibleIds.slice(from, to + 1)) {
+          if (turnOn) next.add(id);
+          else next.delete(id);
+        }
+      } else if (next.has(issueId)) next.delete(issueId);
+      else next.add(issueId);
+      return next;
+    });
+    lastToggledRef.current = issueId;
+  }
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+  const someVisibleSelected = !allVisibleSelected && visibleIds.some((id) => selected.has(id));
+
+  async function bulkSetEpic(epicId: string | null) {
+    const issueIds = visibleIds.filter((id) => selected.has(id));
+    if (issueIds.length === 0) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      const result = await setIssuesEpicFn({ data: { issueIds, epicId } });
+      const epic = epicId ? data.candidateEpics.find((e) => e.id === epicId) : undefined;
+      toast.show({
+        title: epic ? t("tableEdit.epicSetToast", { count: result.updated, epic: epic.title }) : t("tableEdit.epicClearedToast", { count: result.updated }),
+        description: result.skipped > 0 ? t("tableEdit.epicSkippedEpics", { count: result.skipped }) : undefined,
+      });
+      setSelected(new Set());
+      await router.invalidate();
+      sprintContext?.onReordered?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("genericError"));
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   const manualModeActive = sprintContext != null && !sprintContext.reorderDisabledReason && config.sort.length === 1 && config.sort[0]?.field === "manual";
   const showDragColumn = sprintContext != null;
-  const columnCount = 8 + (showDragColumn ? 1 : 0);
+  const columnCount = 9 + (showDragColumn ? 1 : 0);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
@@ -714,10 +810,52 @@ export function TableView({
 
         {error && <p className="rounded-[6px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
 
+        {selected.size > 0 && (
+          <div role="toolbar" aria-label={t("boardView.bulkActions")} className="flex flex-wrap items-center gap-2 rounded-[8px] bg-accent-soft px-3 py-1.5">
+            <span className="text-[13px] font-semibold text-text">{t("boardView.selectedCount", { count: selected.size })}</span>
+            <Button ref={epicMenuRef} variant="outline" size="sm" onClick={() => setEpicMenuOpen((v) => !v)} disabled={bulkBusy}>
+              {t("tableEdit.setEpic")}
+              <ChevronDown size={14} />
+            </Button>
+            <SelectMenu
+              open={epicMenuOpen}
+              onClose={() => setEpicMenuOpen(false)}
+              anchorRef={epicMenuRef}
+              width={280}
+              options={[
+                { value: "", label: t("card.noEpic") },
+                ...data.candidateEpics.map((e) => ({ value: e.id, label: `${data.project.key}-${e.keySeq} ${e.title}` })),
+              ]}
+              value={null}
+              onSelect={(v) => {
+                setEpicMenuOpen(false);
+                bulkSetEpic(v || null);
+              }}
+            />
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} disabled={bulkBusy}>
+              {t("boardView.clearSelection")}
+            </Button>
+            <span className="ml-auto text-[12px] text-text-3">{t("tableEdit.selectHint")}</span>
+          </div>
+        )}
+
         <div className="kp-table-scroll max-h-[calc(100vh-240px)] min-h-[160px] overflow-auto rounded-[8px] border border-border bg-surface">
           <table className="w-full min-w-[1160px] border-separate border-spacing-0 text-[14px]">
             <thead className="sticky top-0 z-[5] bg-surface-2">
               <tr>
+                <th className={cn(th, "w-8 border-b border-border pl-2.5")}>
+                  <input
+                    type="checkbox"
+                    aria-label={t("tableEdit.selectAll")}
+                    checked={allVisibleSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someVisibleSelected;
+                    }}
+                    onChange={() => setSelected(allVisibleSelected ? new Set() : new Set(visibleIds))}
+                    disabled={visibleIds.length === 0}
+                    className="cursor-pointer align-middle"
+                  />
+                </th>
                 {showDragColumn && <th className={cn(th, "w-7 border-b border-border")} aria-label={t("tableEdit.dragHandle")} />}
                 <th className={cn(th, "border-b border-border")}>{t("tableView.colKey")}</th>
                 <th className={cn(th, "border-b border-border pl-3")}>{t("tableView.colTitle")}</th>
@@ -764,6 +902,8 @@ export function TableView({
                           showDragHandle={showDragColumn}
                           dragEnabled={manualModeActive}
                           intlLocale={intlLocale}
+                          selected={selected.has(issue.id)}
+                          onToggleSelect={(shiftKey) => toggleSelect(issue.id, shiftKey)}
                         />
                       ))}
                   </Fragment>

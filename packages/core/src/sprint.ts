@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@kompast/db";
+import { and, asc, desc, eq, inArray, isNull, notInArray, schema, sql } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
 import { getDefaultActiveStatusId } from "./board";
@@ -198,12 +198,27 @@ export async function getOrCreateSprintRetroPage(tx: Tx, sprintId: string, actor
   return page;
 }
 
-/** Issues with no current sprint — the backlog for a board's project. */
+/**
+ * Open issues with no current sprint — the backlog for a board's project.
+ * Issues in a done-category status are left out: finished work never needs
+ * planning into a sprint, and it stays reachable from the board/table views.
+ */
 export async function listBacklogIssues(tx: Tx, projectId: string) {
+  const doneStatusIds = tx
+    .select({ id: schema.workflowStatus.id })
+    .from(schema.workflowStatus)
+    .where(eq(schema.workflowStatus.category, "done"));
   return tx
     .select()
     .from(schema.issue)
-    .where(and(eq(schema.issue.projectId, projectId), isNull(schema.issue.sprintId), isNull(schema.issue.archivedAt)))
+    .where(
+      and(
+        eq(schema.issue.projectId, projectId),
+        isNull(schema.issue.sprintId),
+        isNull(schema.issue.archivedAt),
+        notInArray(schema.issue.statusId, doneStatusIds),
+      ),
+    )
     .orderBy(asc(schema.issue.rank));
 }
 

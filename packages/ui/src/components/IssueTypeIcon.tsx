@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Bookmark, Bug, Check, CornerDownRight, Zap, type LucideIcon } from "lucide-react";
+import { Bookmark, Bug, CircleDot, CornerDownRight, Puzzle, Zap, type LucideIcon } from "lucide-react";
 
 export interface IssueTypeLike {
   name: string;
@@ -27,8 +27,10 @@ function glyphFor(type: IssueTypeLike): Glyph {
     return { Icon: CornerDownRight, color: "var(--accent)" };
   if (name === "bug" || name === "defect") return { Icon: Bug, color: "var(--danger)" };
   if (name === "story" || name === "user story") return { Icon: Bookmark, color: "var(--green)", filled: true };
-  if (name === "task") return { Icon: Check, color: "var(--accent)" };
-  return { Icon: Check, color: type.color || "var(--text3)" };
+  if (name === "feature" || name === "new feature") return { Icon: Puzzle, color: type.color || "var(--amber)" };
+  // Not a checkmark: that glyph reads as "done" next to status badges.
+  if (name === "task") return { Icon: CircleDot, color: "var(--accent)" };
+  return { Icon: CircleDot, color: type.color || "var(--text3)" };
 }
 
 export function IssueTypeIcon({

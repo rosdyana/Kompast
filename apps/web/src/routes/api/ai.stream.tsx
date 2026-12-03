@@ -10,9 +10,11 @@ import { aiStreamErrorMessage } from "@/lib/ai-stream-error";
 const bodySchema = z.discriminatedUnion("feature", [
   z.object({
     feature: z.literal("doc"),
-    action: z.enum(["continue", "improve", "shorten", "expand", "summarize", "translate"]),
+    action: z.enum(["continue", "improve", "shorten", "expand", "summarize", "translate", "fix_grammar", "formal", "casual", "suggest", "custom"]),
     text: z.string().min(1).max(20_000),
     targetLanguage: z.string().max(64).optional(),
+    instruction: z.string().max(1000).optional(),
+    format: z.enum(["markdown", "inline"]).optional(),
   }),
   z.object({
     feature: z.literal("issue-description"),
@@ -67,7 +69,7 @@ export const Route = createFileRoute("/api/ai/stream")({
               await withAuthorizedTenant(ctx, async (tx) => {
                 const onDelta = (delta: string) => send({ delta });
                 if (body.feature === "doc") {
-                  await runDocTextAction(tx, { organizationId: ctx.organizationId, userId: ctx.userId, action: body.action, text: body.text, targetLanguage: body.targetLanguage, onDelta });
+                  await runDocTextAction(tx, { organizationId: ctx.organizationId, userId: ctx.userId, action: body.action, text: body.text, targetLanguage: body.targetLanguage, instruction: body.instruction, format: body.format, onDelta });
                 } else if (body.feature === "issue-description") {
                   await generateIssueDescription(tx, { organizationId: ctx.organizationId, userId: ctx.userId, title: body.title, context: body.context, onDelta });
                 } else {

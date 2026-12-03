@@ -43,7 +43,8 @@ function EmbedView({ data }: { data: BoardData }) {
   const filtered = applyFilters(flat, config.filters);
   const epicTitleById = new Map(data.candidateEpics.map((e) => [e.id, e.title]));
   const statusRankByColumnId = new Map(resolveStatusOrder(data.columns.map((c) => c.id), config.statusOrder).map((id, i) => [id, i]));
-  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById, statusRankByColumnId);
+  const assigneeNameById = new Map(data.users.map((u) => [u.id, u.name]));
+  const sorted = sortIssues(filtered, config.sort, priorityOrderByKey(data.priorityLevels), epicTitleById, statusRankByColumnId, assigneeNameById);
 
   const issueLink = (issue: FlatIssue) => ({
     to: "/issues/$teamId/$projectKey/$issueKeySeq" as const,

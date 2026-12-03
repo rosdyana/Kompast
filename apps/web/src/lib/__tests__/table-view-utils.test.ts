@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sortIssues } from "../table-view-utils";
 
-const base = { columnId: "todo", rank: "a0", priority: "medium", dueDate: null, storyPoints: null };
+const base = { columnId: "todo", rank: "a0", priority: "medium", dueDate: null, storyPoints: null, title: "Issue" };
 const issues = [
   { ...base, keySeq: 1, epicId: "e-zeta", labels: ["ui"] },
   { ...base, keySeq: 2, epicId: null, labels: [] },
@@ -58,5 +58,40 @@ describe("sortIssues: status", () => {
     const withUnknown = [...byStatus, { ...base, keySeq: 5, columnId: "gone" }, { ...base, keySeq: 6, columnId: "gone" }];
     const asc = sortIssues(withUnknown, [{ field: "status", direction: "asc" }, { field: "key", direction: "asc" }], {}, new Map(), statusRank);
     expect(asc.map((i) => i.keySeq)).toEqual([2, 4, 1, 3, 5, 6]);
+  });
+});
+
+describe("sortIssues: title", () => {
+  const byTitle = [
+    { ...base, keySeq: 1, title: "item 10" },
+    { ...base, keySeq: 2, title: "Banana" },
+    { ...base, keySeq: 3, title: "Item 2" },
+    { ...base, keySeq: 4, title: "apple" },
+  ];
+
+  it("sorts A–Z ignoring case, with numbers in natural order", () => {
+    const asc = sortIssues(byTitle, [{ field: "title", direction: "asc" }], {});
+    expect(asc.map((i) => i.keySeq)).toEqual([4, 2, 3, 1]);
+    const desc = sortIssues(byTitle, [{ field: "title", direction: "desc" }], {});
+    expect(desc.map((i) => i.keySeq)).toEqual([1, 3, 2, 4]);
+  });
+});
+
+describe("sortIssues: assignee", () => {
+  const names = new Map([
+    ["u-zoe", "Zoe"],
+    ["u-adi", "adi"],
+  ]);
+  const byAssignee = [
+    { ...base, keySeq: 1, assigneeId: "u-zoe" },
+    { ...base, keySeq: 2, assigneeId: null },
+    { ...base, keySeq: 3, assigneeId: "u-adi" },
+  ];
+
+  it("sorts by display name ignoring case, unassigned last in both directions", () => {
+    const asc = sortIssues(byAssignee, [{ field: "assignee", direction: "asc" }], {}, new Map(), new Map(), names);
+    expect(asc.map((i) => i.keySeq)).toEqual([3, 1, 2]);
+    const desc = sortIssues(byAssignee, [{ field: "assignee", direction: "desc" }], {}, new Map(), new Map(), names);
+    expect(desc.map((i) => i.keySeq)).toEqual([1, 3, 2]);
   });
 });

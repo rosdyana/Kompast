@@ -38,7 +38,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - The sidebar updates live: pages, projects and teams others create, rename, move or trash show up without a refresh.
 
 ### Boards & sprints
-- Backlog with sprint containers, drag-and-drop planning, inline quick-create and start/complete with carry-over.
+- Backlog with sprint containers, drag-and-drop planning, inline quick-create and start/complete with carry-over. The backlog lists only open issues: an issue in a done status drops out of it, and stays on the board and table views.
 - Kanban boards with configurable sprint cycles and assignee swimlanes.
 - Stuck-card highlighting: set "stuck after N days" on a column and cards that have sat in that status longer get an amber badge.
 - Sprint table with inline editing and multi-column sort.
@@ -54,7 +54,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - Guardrails built in: chain-depth limits, per-workflow rate limits, dry-run mode and per-node run history.
 
 ### AI
-- **Writing assist** in the editor: continue, improve, shorten, expand, summarize, translate.
+- **Writing assist** in the editor: continue, improve, shorten, expand, summarize, translate from the `/` menu. Select text and click ✨ **Ask AI** in the selection toolbar to fix grammar, rewrite, get suggestions, change tone, translate, or give your own instruction; the result is previewed and only replaces the selection when you click Replace.
 - AI-drafted issue descriptions and sprint summaries.
 - **Ask Kompast**: a chat that answers questions from your issues, comments and docs. It uses pgvector semantic search plus read-only lookups (issues by status, assignee or sprint; issue details; sprint reports), and only ever sees what the person asking can see. It can also draft a new issue, a comment or a doc page for you to review: nothing is created until you click Apply on the card.
 - Works with Anthropic, Claude on Azure AI Foundry, Azure OpenAI, or any OpenAI-compatible endpoint.

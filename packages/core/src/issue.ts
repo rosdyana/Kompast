@@ -628,6 +628,57 @@ export async function moveIssues(tx: Tx, input: MoveIssuesInput): Promise<{ move
   return { moved: ids.length };
 }
 
+export interface SetIssuesEpicInput {
+  issueIds: string[];
+  /** null takes the issues out of their epic. */
+  epicId: string | null;
+  actorId: string;
+  origin?: UpdateIssueInput["origin"];
+  originClient?: string;
+}
+
+/**
+ * Bulk "Set epic": files several issues under one epic (or clears it). Epics
+ * in the selection are skipped, since an epic can't sit under another epic.
+ * Each change goes through updateIssue, so history and automation events are
+ * written per issue, exactly as when the epic is set on one card.
+ */
+export async function setIssuesEpic(tx: Tx, input: SetIssuesEpicInput): Promise<{ updated: number; skipped: number }> {
+  const ids = [...new Set(input.issueIds)];
+  if (ids.length === 0) return { updated: 0, skipped: 0 };
+  if (ids.length > MAX_BULK_MOVE) throw new UserFacingError(`You can update at most ${MAX_BULK_MOVE} issues at once`);
+
+  // RLS hides issues the caller cannot see, so a short count means at least one id is invisible or missing.
+  const rows = await tx
+    .select({ id: schema.issue.id, projectId: schema.issue.projectId, epicId: schema.issue.epicId, hierarchyLevel: schema.issueType.hierarchyLevel })
+    .from(schema.issue)
+    .innerJoin(schema.issueType, eq(schema.issueType.id, schema.issue.typeId))
+    .where(inArray(schema.issue.id, ids));
+  if (rows.length < ids.length) throw new NotFoundError("One or more issues were not found");
+  const projectId = rows[0]!.projectId;
+  if (rows.some((r) => r.projectId !== projectId)) throw new UserFacingError("All issues must belong to the same project");
+
+  if (input.epicId) {
+    const [epic] = await tx
+      .select({ projectId: schema.issue.projectId, archivedAt: schema.issue.archivedAt, hierarchyLevel: schema.issueType.hierarchyLevel })
+      .from(schema.issue)
+      .innerJoin(schema.issueType, eq(schema.issueType.id, schema.issue.typeId))
+      .where(eq(schema.issue.id, input.epicId));
+    if (!epic || epic.archivedAt) throw new NotFoundError("Epic not found");
+    if (epic.hierarchyLevel !== 0) throw new UserFacingError("That issue is not an epic");
+    if (epic.projectId !== projectId) throw new UserFacingError("The epic must belong to the same project as the issues");
+  }
+
+  const eligible = rows.filter((r) => r.hierarchyLevel !== 0);
+  let updated = 0;
+  for (const row of eligible) {
+    if (row.epicId === input.epicId) continue;
+    await updateIssue(tx, row.id, { epicId: input.epicId, actorId: input.actorId, origin: input.origin, originClient: input.originClient });
+    updated++;
+  }
+  return { updated, skipped: rows.length - eligible.length };
+}
+
 export interface ArchiveIssueMeta {
   actorId: string;
   origin?: "user" | "automation" | "mcp" | "api" | "import" | "ai";

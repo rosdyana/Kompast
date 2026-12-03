@@ -5,7 +5,14 @@ import * as Y from "yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
 import { filterSuggestionItems } from "@blocknote/core/extensions";
-import { useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuItems } from "@blocknote/react";
+import {
+  useCreateBlockNote,
+  SuggestionMenuController,
+  getDefaultReactSlashMenuItems,
+  FormattingToolbar,
+  FormattingToolbarController,
+  getFormattingToolbarItems,
+} from "@blocknote/react";
 import { withCollaboration } from "@blocknote/core/yjs";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { useBlockNoteDictionary } from "@/lib/blocknote-dictionary";
@@ -24,18 +31,16 @@ import { handleImagePaste, reportingUpload, uploadPageImage } from "@/lib/editor
 import { useToast } from "@kompast/ui/Toast";
 import { listPageTreeFn, linkPageMentionFn, notifyPageMentionFn, createIssueFromDocLineFn } from "@/lib/server-fns/pages";
 import { streamAiCompletion } from "@/lib/ai-stream-client";
+import { AiSelectionDialog, AiToolbarButton, type AiSelectionCapture } from "./AiSelectionAssist";
 
 type DocAiMode = "continue" | "improve" | "shorten" | "expand" | "summarize" | "translate";
 type TFunction = ReturnType<typeof useTranslation>["t"];
 
 /**
- * Always inserts the AI's result as new block(s) right after the current
- * one — never an in-place rewrite of the user's original text, even for
- * "improve"/"shorten"/"expand". A deliberate simplification: it means
- * every action shares one code path (insert-after, then replace the
- * placeholder), instead of a second in-place-replace path this couldn't
- * be interactively browser-verified against in this environment (see
- * README's P7 section — no Entra ID login available here).
+ * The slash-menu AI actions: always insert the result as new block(s) right
+ * after the current one, never rewriting the user's text in place. The
+ * in-place path is the selection toolbar's ✨ button (AiSelectionAssist.tsx),
+ * which previews the result in a dialog and only replaces on an explicit click.
  */
 async function runDocAiAction(editor: ReturnType<typeof useCreateBlockNote>, t: TFunction, mode: DocAiMode, targetLanguage?: string) {
   const currentBlock = editor.getTextCursorPosition().block;
@@ -176,6 +181,7 @@ function CollabEditor({
   const { theme } = useTheme();
   const { locale, dictionary } = useBlockNoteDictionary();
   const toast = useToast();
+  const [aiCapture, setAiCapture] = useState<AiSelectionCapture | null>(null);
   const uploadContentImage = reportingUpload(
     (file) => uploadPageImage(pageId, file, "content"),
     (err) => toast.show({ tone: "error", title: tCommon("imageUploadFailed"), description: err instanceof Error ? err.message : undefined }),
@@ -231,7 +237,15 @@ function CollabEditor({
           <VersionHistory pageId={pageId} editor={editor} />
         </div>
       )}
-      <BlockNoteView editor={editor} editable={canEdit} theme={theme} slashMenu={false} className="min-h-[40vh] pb-8 pt-1">
+      <BlockNoteView editor={editor} editable={canEdit} theme={theme} slashMenu={false} formattingToolbar={false} className="min-h-[40vh] pb-8 pt-1">
+        <FormattingToolbarController
+          formattingToolbar={() => (
+            <FormattingToolbar>
+              {canEdit && <AiToolbarButton key="ai" onOpen={setAiCapture} />}
+              {getFormattingToolbarItems()}
+            </FormattingToolbar>
+          )}
+        />
         <SuggestionMenuController
           triggerCharacter="/"
           getItems={async (query) =>
@@ -344,6 +358,7 @@ function CollabEditor({
           }}
         />
       </BlockNoteView>
+      <AiSelectionDialog editor={editor as never} capture={aiCapture} onClose={() => setAiCapture(null)} />
     </div>
   );
 }

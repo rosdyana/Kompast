@@ -309,5 +309,33 @@
       "tokenHeading": "輸入新的整合密鑰"
     },
     "genericError": "發生錯誤，請再試一次。"
+  },
+  "aiAssist": {
+    "button": "詢問 AI",
+    "title": "就選取的文字詢問 AI",
+    "selectedText": "選取的文字",
+    "chipsWarning": "若取代選取內容，其中的提及與議題連結會變成純文字。",
+    "fixGrammar": "修正文法與拼字",
+    "improve": "改寫得更清楚",
+    "suggest": "提供改善建議",
+    "shorten": "縮短",
+    "expand": "擴寫",
+    "formal": "更正式",
+    "casual": "更輕鬆",
+    "translateEnglish": "翻譯成英文",
+    "translateIndonesian": "翻譯成印尼文",
+    "translateChinese": "翻譯成繁體中文",
+    "customLabel": "或告訴 AI 要做什麼",
+    "customPlaceholder": "例如：讓語氣對客戶更友善",
+    "ask": "送出",
+    "cancel": "取消",
+    "back": "返回",
+    "retry": "再試一次",
+    "copy": "複製",
+    "copied": "已複製",
+    "insertBelow": "插入到下方",
+    "replace": "取代選取內容",
+    "failed": "AI 請求失敗：{{message}}",
+    "selectionChanged": "AI 撰寫期間選取的文字已變更，因此只能插入到下方。"
   }
 }

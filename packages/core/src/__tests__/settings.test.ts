@@ -487,6 +487,25 @@ describe("packages/core/ai", () => {
       expect(sentBody.system).toContain("keep its formatting, @mentions, issue keys");
     });
 
+    it("requires an instruction for the custom action and sends it alongside the text", async () => {
+      await expect(
+        withAuthorizedTenant(ctx, (tx) => runDocTextAction(tx, { organizationId: orgId, userId, action: "custom", text: "hi", instruction: "  " })),
+      ).rejects.toThrow(/instruction/);
+      await withAuthorizedTenant(ctx, (tx) =>
+        runDocTextAction(tx, { organizationId: orgId, userId, action: "custom", text: "kita meeting besok", instruction: "make it polite English" }),
+      );
+      const sentBody = JSON.parse(fetchMock.mock.calls[0]![1].body);
+      expect(JSON.stringify(sentBody.messages)).toContain("make it polite English");
+      expect(JSON.stringify(sentBody.messages)).toContain("kita meeting besok");
+    });
+
+    it("asks for bare text when the result replaces a selection inside one paragraph", async () => {
+      await withAuthorizedTenant(ctx, (tx) => runDocTextAction(tx, { organizationId: orgId, userId, action: "fix_grammar", text: "he go home", format: "inline" }));
+      const sentBody = JSON.parse(fetchMock.mock.calls[0]![1].body);
+      expect(sentBody.system).toContain("changing as little as possible");
+      expect(sentBody.system).toContain("no Markdown formatting");
+    });
+
     it("generates an issue description prompt that includes the given title", async () => {
       const result = await withAuthorizedTenant(ctx, (tx) => generateIssueDescription(tx, { organizationId: orgId, userId, title: "Login button is broken" }));
       expect(result.text).toBe("Hello");
