@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ChevronRight, Filter, GripVertical, MoreHorizontal, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Filter, GripVertical, MoreHorizontal, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
 import { Badge } from "@kompast/ui/Badge";
@@ -70,6 +70,51 @@ interface Row {
 
 const BACKLOG = "backlog";
 
+type SortField = "manual" | "key" | "title" | "status";
+interface BacklogSort {
+  field: SortField;
+  direction: "asc" | "desc";
+}
+const SORT_FIELDS: { field: SortField; labelKey: string }[] = [
+  { field: "manual", labelKey: "tableView.sortByManual" },
+  { field: "key", labelKey: "tableView.sortByKey" },
+  { field: "title", labelKey: "tableView.sortByTitle" },
+  { field: "status", labelKey: "tableView.sortByStatus" },
+];
+const MANUAL_SORT: BacklogSort = { field: "manual", direction: "asc" };
+const titleCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
+/** Per-project, per-browser: a view preference, not shared board config. */
+function sortStorageKey(projectId: string) {
+  return `kompast.backlogSort.${projectId}`;
+}
+
+function readStoredSort(projectId: string): BacklogSort {
+  if (typeof window === "undefined") return MANUAL_SORT;
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(sortStorageKey(projectId)) ?? "null") as Partial<BacklogSort> | null;
+    if (parsed && SORT_FIELDS.some((f) => f.field === parsed.field) && (parsed.direction === "asc" || parsed.direction === "desc")) {
+      return { field: parsed.field!, direction: parsed.direction };
+    }
+  } catch {
+    /* fall through */
+  }
+  return MANUAL_SORT;
+}
+
+/** Manual keeps the server's rank order. Ties fall back to the issue key so the order is stable. */
+function sortRows(rows: Row[], sort: BacklogSort, statusOrder: Map<string, number>): Row[] {
+  if (sort.field === "manual") return rows;
+  const dir = sort.direction === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    let cmp = 0;
+    if (sort.field === "title") cmp = titleCollator.compare(a.title, b.title);
+    else if (sort.field === "status") cmp = (statusOrder.get(a.statusId) ?? Infinity) - (statusOrder.get(b.statusId) ?? Infinity);
+    if (cmp === 0 || Number.isNaN(cmp)) cmp = a.keySeq - b.keySeq;
+    return cmp * dir;
+  });
+}
+
 function toRow(i: Row): Row {
   return {
     id: i.id,
@@ -111,6 +156,9 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [sort, setSortState] = useState<BacklogSort>(MANUAL_SORT);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLButtonElement>(null);
   const suppress = useSuppressClickAfterDrag();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const refreshId = useRef(0);
@@ -129,6 +177,18 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
     if (id !== refreshId.current) return;
     setSprints(list);
     setLists({ [BACKLOG]: backlog.map(toRow), ...Object.fromEntries(details) });
+  }
+
+  // Read after mount so SSR and the first client render agree.
+  useEffect(() => setSortState(readStoredSort(projectId)), [projectId]);
+
+  function setSort(next: BacklogSort) {
+    setSortState(next);
+    try {
+      window.localStorage.setItem(sortStorageKey(projectId), JSON.stringify(next));
+    } catch {
+      /* storage full or blocked: the sort still applies for this visit */
+    }
   }
 
   useEffect(() => {
@@ -218,7 +278,8 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
       const target = containerOf(targetIssue);
       if (!target) return;
       if (source === target) {
-        if (target === BACKLOG) reorderBacklog(activeId, targetIssue);
+        // A sorted list isn't in rank order, so a drop position there means nothing.
+        if (target === BACKLOG && sort.field === "manual") reorderBacklog(activeId, targetIssue);
       } else moveBetween(activeId, target);
     }
   }
@@ -253,6 +314,8 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
     (!needle || r.title.toLowerCase().includes(needle) || `${projectKey}-${r.keySeq}`.toLowerCase().includes(needle)) &&
     (assigneeFilter.size === 0 || assigneeFilter.has(r.assigneeId ?? "__none")) &&
     (typeFilter.length === 0 || typeFilter.includes(r.typeId));
+  const statusOrder = new Map(lookups.statuses.map((st, i) => [st.id, i]));
+  const visibleRows = (rows: Row[]) => sortRows(rows.filter(filterRow), sort, statusOrder);
   const filtersActive = needle !== "" || assigneeFilter.size > 0 || typeFilter.length > 0;
 
   const allRows = lists ? Object.values(lists).flat() : [];
@@ -369,6 +432,34 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
             values={typeFilter}
             onToggle={(v) => setTypeFilter((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]))}
           />
+          <Button
+            ref={sortMenuRef}
+            variant={sort.field === "manual" ? "ghost" : "secondary"}
+            size="sm"
+            onClick={() => setSortMenuOpen(!sortMenuOpen)}
+            title={sort.field === "manual" ? undefined : t("tableView.reorderDisabledHint")}
+          >
+            <ArrowUpDown size={14} />
+            {t("tableEdit.sort")}: {t(SORT_FIELDS.find((f) => f.field === sort.field)!.labelKey)}
+          </Button>
+          <SelectMenu
+            open={sortMenuOpen}
+            onClose={() => setSortMenuOpen(false)}
+            anchorRef={sortMenuRef}
+            options={SORT_FIELDS.map((f) => ({ value: f.field, label: t(f.labelKey) }))}
+            value={sort.field}
+            onSelect={(v) => setSort({ field: v as SortField, direction: sort.field === v ? sort.direction : "asc" })}
+          />
+          {sort.field !== "manual" && (
+            <IconButton
+              size="sm"
+              aria-label={t("tableEdit.toggleDirection")}
+              title={t("tableEdit.toggleDirection")}
+              onClick={() => setSort({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" })}
+            >
+              {sort.direction === "asc" ? <ArrowUp size={14} strokeWidth={2} /> : <ArrowDown size={14} strokeWidth={2} />}
+            </IconButton>
+          )}
           {filtersActive && (
             <Button
               variant="ghost"
@@ -446,7 +537,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
                   )}
                 </div>
               )}
-              <RowList rows={rows.filter(filterRow)} empty={filtersActive && rows.length ? t("backlog.noMatches") : t("backlog.emptySprint")} {...rowProps} />
+              <RowList rows={visibleRows(rows)} empty={filtersActive && rows.length ? t("backlog.noMatches") : t("backlog.emptySprint")} {...rowProps} />
             </Container>
           );
         })}
@@ -474,7 +565,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
           footer={<CreateRow onCreate={(title, typeId) => createInContainer(BACKLOG, title, typeId)} disabled={!defaultType} types={standardTypes} defaultTypeId={defaultType?.id ?? ""} />}
         >
           <RowList
-            rows={(lists[BACKLOG] ?? []).filter(filterRow)}
+            rows={visibleRows(lists[BACKLOG] ?? [])}
             empty={filtersActive && (lists[BACKLOG]?.length ?? 0) > 0 ? t("backlog.noMatches") : t("backlog.emptyBacklog")}
             {...rowProps}
           />
