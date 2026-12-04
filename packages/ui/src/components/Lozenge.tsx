@@ -31,7 +31,10 @@ export function Lozenge({ color, category, appearance = "bold", className, style
         appearance === "bold" ? "text-[11px] font-bold uppercase tracking-[0.03em]" : "text-[12px] font-medium",
         className,
       )}
-      style={{ color: c, backgroundColor: `color-mix(in srgb, ${c} 14%, var(--surface))`, ...style }}
+      // Text is the hue pulled 25% toward the ink (darker in light mode,
+      // lighter in dark): every seeded status/priority color then clears
+      // 4.5:1 on its own 14% tint, without raising hue saturation.
+      style={{ color: `color-mix(in srgb, ${c} 75%, var(--text))`, backgroundColor: `color-mix(in srgb, ${c} 14%, var(--surface))`, ...style }}
       {...props}
     >
       <span className="truncate">{children}</span>

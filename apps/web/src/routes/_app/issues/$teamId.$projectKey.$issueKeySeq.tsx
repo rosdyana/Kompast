@@ -759,6 +759,7 @@ function IssueTitle({ title, translatedTitle, onSave }: { title: string; transla
       <textarea
         autoFocus
         rows={1}
+        aria-label={t("issueTitleLabel")}
         value={draft}
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, ""))}
         onFocus={(e) => e.currentTarget.select()}
@@ -773,7 +774,7 @@ function IssueTitle({ title, translatedTitle, onSave }: { title: string; transla
             setEditing(false);
           }
         }}
-        className="-mx-2 block w-[calc(100%+16px)] resize-none rounded-[6px] border border-accent bg-surface px-2 py-1 text-[24px] font-semibold leading-tight tracking-[-0.015em] shadow-[0_0_0_3px_var(--accent-soft)] outline-none [field-sizing:content]"
+        className="-mx-2 block w-[calc(100%+16px)] resize-none rounded-[6px] border border-accent bg-surface px-2 py-1 type-title shadow-[0_0_0_3px_var(--accent-soft)] outline-none [field-sizing:content]"
       />
     );
   }
@@ -785,7 +786,7 @@ function IssueTitle({ title, translatedTitle, onSave }: { title: string; transla
           setEditing(true);
         }}
         title={t("clickToEdit")}
-        className="-mx-2 cursor-text rounded-[6px] px-2 py-1 text-[24px] font-semibold leading-tight tracking-[-0.015em] text-text hover:bg-surface-3"
+        className="-mx-2 cursor-text rounded-[6px] px-2 py-1 type-title text-text hover:bg-surface-3"
       >
         {title}
       </h1>

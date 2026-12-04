@@ -31,7 +31,7 @@ function IssueSource({ detail }: { detail: IssueDetail }) {
     <div className="flex flex-col gap-5">
       <div>
         <p className="font-mono text-[12px] text-text-3">{`${project.key}-${issue.keySeq}`}</p>
-        <h2 className="mt-1 text-[17px] font-semibold leading-snug text-text">{issue.title}</h2>
+        <h2 className="mt-1 type-heading text-text">{issue.title}</h2>
       </div>
 
       <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-2.5 text-[13.5px]">

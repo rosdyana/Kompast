@@ -51,7 +51,7 @@ export function IssueTypeIcon({
       role="img"
       aria-label={title ?? type.name}
       title={title ?? type.name}
-      className={clsx("inline-grid flex-none place-items-center rounded-[4px] text-white", className)}
+      className={clsx("inline-grid flex-none place-items-center rounded-[4px] text-on-fill", className)}
       style={{ width: size, height: size, background: color }}
     >
       <Icon size={Math.round(size * 0.66)} strokeWidth={2.75} fill={filled ? "currentColor" : "none"} />

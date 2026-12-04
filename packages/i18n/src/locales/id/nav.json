@@ -2,6 +2,8 @@
   "workspaceFallback": "Ruang Kerja",
   "expandSidebar": "Buka sidebar — {{name}}",
   "collapseSidebar": "Tutup sidebar",
+  "skipToContent": "Lewati ke konten",
+  "mainNavigation": "Navigasi utama",
   "memberCount_other": "Workspace · {{count}} anggota",
   "home": "Beranda",
   "askKompast": "Tanya Kompast",

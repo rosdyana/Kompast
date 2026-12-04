@@ -111,7 +111,7 @@ export function Dialog({
         {!bare && (title || description) && (
           <div className="flex flex-none items-start gap-3 px-5 pb-3 pt-4">
             <div className="min-w-0 flex-1">
-              {title && <h2 className="type-headline text-[17px]">{title}</h2>}
+              {title && <h2 className="type-heading">{title}</h2>}
               {description && <p className="mt-0.5 type-small text-text-2">{description}</p>}
             </div>
             <button

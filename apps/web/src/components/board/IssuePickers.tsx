@@ -174,6 +174,7 @@ export function PointsPill({
   className?: string;
 }) {
   const { t } = useTranslation("board");
+  const { t: tNav } = useTranslation("nav");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value == null ? "" : String(value));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -195,6 +196,7 @@ export function PointsPill({
     return (
       <input
         ref={inputRef}
+        aria-label={tNav("createDialog.storyPoints")}
         value={draft}
         inputMode="decimal"
         onChange={(e) => setDraft(e.target.value)}

@@ -90,7 +90,7 @@ function ErrorNote({ error }: { error: string | null }) {
 function SectionIntro({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mb-4">
-      <h2 className="type-title text-[20px]">{title}</h2>
+      <h2 className="type-heading">{title}</h2>
       <p className="mt-1 max-w-[680px] type-body text-text-2">{children}</p>
     </div>
   );
@@ -122,7 +122,7 @@ function DeleteButton({ armed, onClick, title }: { armed: boolean; onClick: () =
       title={armed ? t("clickAgainToDelete") : title}
       className={cn(
         "inline-flex h-7 flex-none items-center gap-1 rounded-[5px] px-1.5 text-[12.5px] font-medium transition-colors",
-        armed ? "bg-danger text-white" : "text-text-3 hover:bg-danger-soft hover:text-danger",
+        armed ? "bg-danger text-on-fill" : "text-text-3 hover:bg-danger-soft hover:text-danger",
       )}
     >
       <Trash2 size={14} strokeWidth={1.75} />

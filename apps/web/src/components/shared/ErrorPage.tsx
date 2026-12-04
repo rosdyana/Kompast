@@ -79,7 +79,7 @@ export function ErrorPage({
     router?.invalidate();
   };
 
-  const primaryClass = "inline-flex h-8 items-center rounded-[6px] bg-accent px-3 text-[14px] font-medium text-white hover:bg-accent-hover";
+  const primaryClass = "inline-flex h-8 items-center rounded-[6px] bg-accent px-3 text-[14px] font-medium text-on-fill hover:bg-accent-hover";
   const secondaryClass = "inline-flex h-8 items-center rounded-[6px] border border-border-2 bg-surface px-3 text-[14px] text-text hover:bg-surface-2";
   const code = CODE[effective];
 

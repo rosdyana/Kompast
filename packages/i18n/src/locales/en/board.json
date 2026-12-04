@@ -36,6 +36,7 @@
     "stateClosed": "Completed",
     "selectPlaceholder": "Select sprint…",
     "newNamePlaceholder": "New sprint name…",
+    "nameLabel": "Sprint name",
     "addButton": "Sprint",
     "start": "Start sprint",
     "complete": "Complete sprint",
@@ -599,6 +600,7 @@
     }
   },
   "boardView": {
+    "issueTitleLabel": "Issue title",
     "searchPlaceholder": "Search the board",
     "movedToColumn": "Moved to {{column}}",
     "movedCount_one": "Moved 1 card to {{column}}",

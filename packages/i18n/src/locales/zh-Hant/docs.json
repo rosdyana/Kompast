@@ -7,6 +7,8 @@
   "docsTree": {
     "noPagesYet": "尚無頁面",
     "addChild": "在其中新增頁面",
+    "expand": "展開",
+    "collapse": "收合",
     "noPagesInside": "其中沒有頁面"
   },
   "editor": {

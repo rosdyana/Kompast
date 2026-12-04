@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, typ
 import { useRouter, Link, useLoaderData } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Pencil, Plus, X } from "lucide-react";
 import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, useDraggable, useDroppable, type DragEndEvent } from "@dnd-kit/core";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
 import { CountPill } from "@kompast/ui/Badge";
 import { Button } from "@kompast/ui/Button";
@@ -27,7 +27,7 @@ import {
   updateIssueTypeFn,
 } from "@/lib/server-fns/issue-detail";
 import { priorityOrderByKey, sortIssues, applyFilters, computeReorderTargets } from "@/lib/table-view-utils";
-import { compareAssigneeGroups } from "./project-shared";
+import { compareAssigneeGroups, useBoardSensors } from "./project-shared";
 import { useWorkbench } from "@/components/shell/WorkbenchContext";
 import { cn } from "@/lib/cn";
 import { FilterBuilder } from "./FilterBuilder";
@@ -690,7 +690,7 @@ export function TableView({
   const showDragColumn = sprintContext != null;
   const columnCount = 9 + (showDragColumn ? 1 : 0);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useBoardSensors({ keyboard: true });
 
   async function handleDragEnd(event: DragEndEvent) {
     if (!manualModeActive || !sprintContext || reorderBusy) return;
@@ -954,7 +954,7 @@ function StatusOrderButton({
   const { t } = useTranslation("board");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useBoardSensors({ keyboard: true });
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;

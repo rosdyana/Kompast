@@ -252,7 +252,7 @@ function FilterEditor({
                 className="flex h-8 w-full items-center gap-2 rounded-[5px] px-2 text-left text-[13.5px] hover:bg-surface-3"
               >
                 {multi && (
-                  <span className={cn("grid h-4 w-4 flex-none place-items-center rounded-[4px] border", on ? "border-accent bg-accent text-white" : "border-border-2")}>
+                  <span className={cn("grid h-4 w-4 flex-none place-items-center rounded-[4px] border", on ? "border-accent bg-accent text-on-fill" : "border-border-2")}>
                     {on && <Check size={11} strokeWidth={3} />}
                   </span>
                 )}

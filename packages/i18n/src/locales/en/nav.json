@@ -2,6 +2,8 @@
   "workspaceFallback": "Workspace",
   "expandSidebar": "Open sidebar — {{name}}",
   "collapseSidebar": "Close sidebar",
+  "skipToContent": "Skip to content",
+  "mainNavigation": "Main navigation",
   "memberCount_one": "Workspace · {{count}} member",
   "memberCount_other": "Workspace · {{count}} members",
   "home": "Home",

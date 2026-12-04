@@ -599,7 +599,7 @@ function AskPage() {
                         <Markdown content={m.content} className="text-[15px] leading-[1.7] text-text" />
                       ) : (
                         <p className="flex items-center gap-2 text-[14px] text-text-3">
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-text-3" />
+                          <span className="h-1.5 w-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-text-3" />
                           {t("thinking")}
                         </p>
                       )}
@@ -637,7 +637,7 @@ function AskPage() {
               )}
               {toolName && (
                 <p className="flex items-center gap-2 pl-10 text-[13px] text-text-3">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-text-3" />
+                  <span className="h-1.5 w-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-text-3" />
                   {t(TOOL_STATUS_KEYS[toolName as keyof typeof TOOL_STATUS_KEYS] ?? "toolGeneric")}
                 </p>
               )}

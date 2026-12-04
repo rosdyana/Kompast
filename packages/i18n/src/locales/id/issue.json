@@ -1,4 +1,5 @@
 {
+  "issueTitleLabel": "Judul tiket",
   "statusLabel": "Status",
   "createdUpdatedMeta": "Dibuat {{created}} · Diperbarui {{updated}}",
   "assigneeLabel": "Penerima tugas",

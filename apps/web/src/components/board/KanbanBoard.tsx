@@ -1,7 +1,7 @@
 import { SearchField } from "@kompast/ui/Input";
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useLoaderData, useRouter } from "@tanstack/react-router";
-import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { Check, CheckSquare, ChevronDown, Layers, MoreHorizontal, Plus } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
@@ -25,7 +25,7 @@ import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { IssueChecklist, type ChecklistSummary } from "@/components/issues/IssueChecklist";
 import { cn } from "@/lib/cn";
 import { FadeScroller } from "./FadeScroller";
-import { compareAssigneeGroups, daysUntil, formatShortDate, IssueTypePicker, pickDefaultIssueType, standardIssueTypes, useIntlLocale, useProjectLookups, useSuppressClickAfterDrag, type BoardData, type BoardIssue } from "./project-shared";
+import { compareAssigneeGroups, daysUntil, formatShortDate, IssueTypePicker, pickDefaultIssueType, standardIssueTypes, useBoardSensors, useIntlLocale, useProjectLookups, useSuppressClickAfterDrag, type BoardData, type BoardIssue } from "./project-shared";
 
 /** Sentinel swimlane key for issues with no assignee — never a real assigneeId (nanoids never start with "__"). */
 const UNASSIGNED_SWIMLANE = "__unassigned__";
@@ -93,7 +93,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [groupOpen, setGroupOpen] = useState(false);
   const groupRef = useRef<HTMLButtonElement>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useBoardSensors();
   const suppress = useSuppressClickAfterDrag();
   const usersById = useMemo(() => new Map(data.users.map((u) => [u.id, u])), [data.users]);
   const issueTypesById = useMemo(() => new Map(data.issueTypes.map((tp) => [tp.id, tp])), [data.issueTypes]);
@@ -619,7 +619,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
               stuckAfterDays={cardCommon.columns.find((c) => c.issues.some((i) => i.id === activeIssue.id))?.stuckAfterDays}
             />
             {selectedIds.has(activeIssue.id) && selectedIds.size > 1 && (
-              <span className="absolute -right-2 -top-2 rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">
+              <span className="absolute -right-2 -top-2 rounded-full bg-accent px-1.5 text-[11px] font-semibold text-on-fill">
                 +{selectedIds.size - 1}
               </span>
             )}
@@ -718,6 +718,7 @@ function ColumnCell({
                 }
                 if (e.key === "Escape") addProps.onCancelAddIssue();
               }}
+              aria-label={t("backlog.createIssuePlaceholder")}
               placeholder={t("backlog.createIssuePlaceholder")}
               className="w-full resize-none bg-transparent text-[14px] leading-snug outline-none"
             />
@@ -1242,6 +1243,7 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
       autoFocus
       rows={2}
       value={titleDraft}
+      aria-label={t("boardView.issueTitleLabel")}
       onChange={(e) => setTitleDraft(e.target.value)}
       onClick={(e) => {
         e.preventDefault();
@@ -1278,7 +1280,7 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
       onPointerDown={(e) => e.stopPropagation()}
       className={cn(
         "mt-0.5 flex h-4 w-4 flex-none items-center justify-center rounded-[4px] border transition-opacity",
-        selected ? "border-accent bg-accent text-white" : "border-border2 bg-surface",
+        selected ? "border-accent bg-accent text-on-fill" : "border-border2 bg-surface",
         selected || common.selectionActive ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100",
       )}
     >
@@ -1307,7 +1309,7 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
       aria-describedby="kanban-keyboard-hint"
       aria-keyshortcuts="ArrowLeft ArrowRight"
       className={cn(
-        "block rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "block rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-accent [-webkit-touch-callout:none]",
         isDragging && "opacity-30",
         selected && "ring-2 ring-accent",
       )}

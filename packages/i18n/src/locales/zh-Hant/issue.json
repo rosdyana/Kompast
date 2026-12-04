@@ -1,4 +1,5 @@
 {
+  "issueTitleLabel": "工單標題",
   "statusLabel": "狀態",
   "createdUpdatedMeta": "建立於 {{created}} · 更新於 {{updated}}",
   "assigneeLabel": "負責人",

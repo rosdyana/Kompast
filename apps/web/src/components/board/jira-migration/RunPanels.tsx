@@ -51,7 +51,7 @@ function Bar({ percent }: { percent: number | null }) {
   return (
     <div className="mt-2 h-2 w-full max-w-[560px] overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
       {percent === null ? (
-        <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />
+        <div className="h-full w-1/3 animate-pulse motion-reduce:animate-none rounded-full bg-accent" />
       ) : (
         <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
       )}
