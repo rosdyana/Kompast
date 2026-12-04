@@ -244,6 +244,7 @@ describe("/api/mcp", () => {
         "list_backlog",
         "create_sprint",
         "rename_sprint",
+        "set_sprint_dates",
         "list_sprint_issues",
         "move_issue_to_sprint",
         "get_sprint_charts",
@@ -419,6 +420,8 @@ describe("/api/mcp", () => {
     const sprint = await callOk(token, "create_sprint", { projectKey, name: "Charts sprint" });
     await callOk(token, "rename_sprint", { sprintId: sprint.sprintId, name: "Renamed sprint" });
     expect((await callOk(token, "get_sprint", { sprintId: sprint.sprintId })).name).toBe("Renamed sprint");
+    await callOk(token, "set_sprint_dates", { sprintId: sprint.sprintId, startAt: "2026-03-02T00:00:00Z", endAt: "2026-03-16T00:00:00Z" });
+    expect((await callOk(token, "get_sprint", { sprintId: sprint.sprintId })).endAt).toBe("2026-03-16T00:00:00.000Z");
 
     const charts = await callOk(token, "get_sprint_charts", { sprintId: sprint.sprintId });
     expect(charts).toHaveProperty("burndown");

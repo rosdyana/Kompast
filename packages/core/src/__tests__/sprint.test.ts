@@ -127,6 +127,34 @@ describe("sprint lifecycle", () => {
     await expect(withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, name: "   " }))).rejects.toThrow(/empty/i);
   });
 
+  it("updateSprint edits dates before and after start, but not once closed", async () => {
+    const { boardId } = await seedProject();
+    const { sprintId } = await withAuthorizedTenant(ctx, (tx) => createSprint(tx, { organizationId: orgId, boardId }));
+    const start = new Date("2026-03-02T00:00:00Z");
+    const end = new Date("2026-03-16T00:00:00Z");
+
+    await withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, startAt: start, endAt: end }));
+    let sprint = await withAuthorizedTenant(ctx, (tx) => getSprint(tx, sprintId));
+    expect(sprint!.startAt).toEqual(start);
+    expect(sprint!.endAt).toEqual(end);
+
+    await expect(withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, endAt: new Date("2026-03-01T00:00:00Z") }))).rejects.toThrow(/after the start/i);
+
+    await withAuthorizedTenant(ctx, (tx) => startSprint(tx, { sprintId, actorId: userId }));
+    const extended = new Date("2026-03-20T00:00:00Z");
+    await withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, endAt: extended }));
+    sprint = await withAuthorizedTenant(ctx, (tx) => getSprint(tx, sprintId));
+    expect(sprint!.state).toBe("active");
+    expect(sprint!.endAt).toEqual(extended);
+    expect(sprint!.startAt).toEqual(start);
+
+    await expect(withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, endAt: null }))).rejects.toThrow(/both/i);
+
+    await withAuthorizedTenant(ctx, (tx) => completeSprint(tx, { sprintId, actorId: userId }));
+    await expect(withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, endAt: extended }))).rejects.toThrow(/completed/i);
+    await withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId, name: "Still renamable" }));
+  });
+
   it("adds an issue to a sprint (out of the backlog) and back again", async () => {
     const { projectId, boardId, issueTypes, statuses } = await seedProject();
     const { sprintId } = await withAuthorizedTenant(ctx, (tx) => createSprint(tx, { organizationId: orgId, boardId, name: "Sprint 1" }));

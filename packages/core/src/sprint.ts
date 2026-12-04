@@ -687,14 +687,38 @@ export async function recordImportedSprintSnapshot(tx: Tx, sprintId: string, kin
 
 export interface UpdateSprintInput {
   sprintId: string;
-  name: string;
+  name?: string;
+  /** null clears the date — only allowed before the sprint starts. */
+  startAt?: Date | null;
+  endAt?: Date | null;
 }
 
-/** Renaming is the only sprint edit exposed so far — number/dates/cycle are fixed at creation. */
+/**
+ * Edits a sprint's name and/or schedule. Dates stay editable after the sprint
+ * starts (teams extend or shorten a running sprint), but a started sprint
+ * must keep both dates, and a closed sprint's dates are history and fixed.
+ * Number and cycle stay fixed at creation.
+ */
 export async function updateSprint(tx: Tx, input: UpdateSprintInput): Promise<void> {
-  const trimmed = input.name.trim();
-  if (!trimmed) throw new Error("Sprint name cannot be empty");
-  await tx.update(schema.sprint).set({ name: trimmed }).where(eq(schema.sprint.id, input.sprintId));
+  const values: { name?: string; startAt?: Date | null; endAt?: Date | null } = {};
+  if (input.name !== undefined) {
+    const trimmed = input.name.trim();
+    if (!trimmed) throw new UserFacingError("Sprint name cannot be empty");
+    values.name = trimmed;
+  }
+  if (input.startAt !== undefined || input.endAt !== undefined) {
+    const sprint = await getSprint(tx, input.sprintId);
+    if (!sprint) throw new NotFoundError("Sprint not found");
+    if (sprint.state === "closed") throw new UserFacingError("A completed sprint's dates can't be changed");
+    const startAt = input.startAt !== undefined ? input.startAt : sprint.startAt;
+    const endAt = input.endAt !== undefined ? input.endAt : sprint.endAt;
+    if (sprint.state === "active" && (!startAt || !endAt)) throw new UserFacingError("A started sprint needs both a start and an end date");
+    if (startAt && endAt && endAt.getTime() <= startAt.getTime()) throw new UserFacingError("The end date must be after the start date");
+    if (input.startAt !== undefined) values.startAt = input.startAt;
+    if (input.endAt !== undefined) values.endAt = input.endAt;
+  }
+  if (Object.keys(values).length === 0) return;
+  await tx.update(schema.sprint).set(values).where(eq(schema.sprint.id, input.sprintId));
 }
 
 export interface DeleteSprintInput extends SprintMembershipActor {

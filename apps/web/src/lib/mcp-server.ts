@@ -851,7 +851,15 @@ export function buildMcpServer(ctx: ApiAuthContext) {
         withAuthorizedTenant(ctx, async (tx) => {
           const sprint = await resolveSprint(tx, ctx.organizationId, args.sprintId);
           const report = await getSprintReport(tx, sprint.id);
-          return { id: sprint.id, name: sprint.name, state: sprint.state, cycle: sprint.cycle, report };
+          return {
+            id: sprint.id,
+            name: sprint.name,
+            state: sprint.state,
+            cycle: sprint.cycle,
+            startAt: sprint.startAt?.toISOString() ?? null,
+            endAt: sprint.endAt?.toISOString() ?? null,
+            report,
+          };
         }),
       )(),
   );
@@ -1202,6 +1210,28 @@ export function buildMcpServer(ctx: ApiAuthContext) {
         withAuthorizedTenant(ctx, async (tx) => {
           const sprint = await resolveSprint(tx, ctx.organizationId, args.sprintId);
           await updateSprint(tx, { sprintId: sprint.id, name: args.name });
+          return { ok: true };
+        }),
+      )(),
+  );
+
+  server.registerTool(
+    "set_sprint_dates",
+    {
+      description:
+        "Change a sprint's start and/or end date (ISO 8601). Works on future and active sprints — e.g. to extend a running sprint — but not on completed ones. Pass null to clear a date on a sprint that hasn't started.",
+      inputSchema: {
+        sprintId: z.string().min(1),
+        startAt: z.iso.datetime({ offset: true }).nullable().optional(),
+        endAt: z.iso.datetime({ offset: true }).nullable().optional(),
+      },
+    },
+    (args) =>
+      tool(ctx, "sprints:write", () =>
+        withAuthorizedTenant(ctx, async (tx) => {
+          const sprint = await resolveSprint(tx, ctx.organizationId, args.sprintId);
+          const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
+          await updateSprint(tx, { sprintId: sprint.id, startAt: toDate(args.startAt), endAt: toDate(args.endAt) });
           return { ok: true };
         }),
       )(),

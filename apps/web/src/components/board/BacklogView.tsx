@@ -8,7 +8,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Filter, GripVertical, MoreHorizontal, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarRange, ChevronRight, Filter, GripVertical, MoreHorizontal, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
 import { Badge } from "@kompast/ui/Badge";
@@ -17,7 +17,7 @@ import { Popover } from "@kompast/ui/Popover";
 import { MenuItem, MenuLabel, MenuList, MenuSeparator } from "@kompast/ui/Menu";
 import { SelectMenu } from "@kompast/ui/SelectMenu";
 import { Dialog } from "@kompast/ui/Dialog";
-import { NativeSelect, SearchField } from "@kompast/ui/Input";
+import { FormField, NativeSelect, SearchField, TextField } from "@kompast/ui/Input";
 import { EmptyState, SkeletonRows, Spinner } from "@kompast/ui/EmptyState";
 import { useToast } from "@kompast/ui/Toast";
 import { useTranslation } from "@kompast/i18n";
@@ -149,6 +149,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
   const typeMenuRef = useRef<HTMLButtonElement>(null);
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [deleting, setDeleting] = useState<Sprint | null>(null);
+  const [editingDates, setEditingDates] = useState<Sprint | null>(null);
   const [aiFor, setAiFor] = useState<string | null>(null);
   const [aiText, setAiText] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
@@ -505,6 +506,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
                   statusesById={lookups.statusesById}
                   hasOtherActive={hasActive && sprint.state !== "active"}
                   onRename={(name) => mutate(null, () => updateSprintFn({ data: { sprintId: sprint.id, name } }))}
+                  onEditDates={() => setEditingDates(sprint)}
                   onStart={() => mutate(null, () => startSprintFn({ data: sprint.id }))}
                   onComplete={() => setCompleting(sprint)}
                   onDelete={() => setDeleting(sprint)}
@@ -592,6 +594,17 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
           const sprint = completing;
           setCompleting(null);
           if (sprint) await mutate(null, () => completeSprintFn({ data: { sprintId: sprint.id, carryToSprintId } }));
+        }}
+      />
+
+      <EditSprintDatesDialog
+        sprint={editingDates}
+        locale={locale}
+        onClose={() => setEditingDates(null)}
+        onConfirm={async (dates) => {
+          const sprint = editingDates;
+          setEditingDates(null);
+          if (sprint) await mutate(null, () => updateSprintFn({ data: { sprintId: sprint.id, ...dates } }));
         }}
       />
 
@@ -686,6 +699,7 @@ function SprintHeader({
   statusesById,
   hasOtherActive,
   onRename,
+  onEditDates,
   onStart,
   onComplete,
   onDelete,
@@ -698,6 +712,7 @@ function SprintHeader({
   statusesById: Map<string, { category: string }>;
   hasOtherActive: boolean;
   onRename: (name: string) => void;
+  onEditDates: () => void;
   onStart: () => void;
   onComplete: () => void;
   onDelete: () => void;
@@ -754,14 +769,14 @@ function SprintHeader({
         </button>
       )}
       <Badge tone={isActive ? "accent" : "neutral"}>{isActive ? t("backlog.activeBadge") : t("backlog.futureBadge")}</Badge>
-      <span className="type-small text-text-3">
+      <button type="button" onClick={onEditDates} title={t("backlog.editDatesHint")} className="rounded-[4px] px-1 type-small text-text-3 hover:bg-surface-3">
         {start || end ? `${start ?? "?"} – ${end ?? "?"}` : t("backlog.noDates")}
         {days !== null && (
           <span className={cn("ml-2", days < 0 ? "text-danger" : days <= 2 ? "text-amber" : "")}>
             · {days < 0 ? t("backlog.ended", { date: end }) : t("backlog.daysLeft", { count: days })}
           </span>
         )}
-      </span>
+      </button>
       <span className="type-small text-text-3">{t("backlog.issueCount", { count: rows.length })}</span>
       <div className="ml-auto flex items-center gap-1.5">
         <PointTotals rows={rows} statusesById={statusesById} />
@@ -789,6 +804,15 @@ function SprintHeader({
               }}
             >
               {t("backlog.rename")}
+            </MenuItem>
+            <MenuItem
+              icon={<CalendarRange size={15} />}
+              onClick={() => {
+                setMenuOpen(false);
+                onEditDates();
+              }}
+            >
+              {t("backlog.editDates")}
             </MenuItem>
             <MenuItem
               icon={<Sparkles size={15} />}
@@ -1017,6 +1041,105 @@ function CreateRow({
       />
       {busy && <Spinner size={14} />}
     </div>
+  );
+}
+
+/** Date-only value as YYYY-MM-DD in local time (what <input type="date"> reads/writes). */
+function toDateInput(value: Date | string | null | undefined) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** YYYY-MM-DD → local midnight (a bare `new Date("YYYY-MM-DD")` would be UTC midnight, a day early west of UTC). */
+function fromDateInput(value: string) {
+  return new Date(`${value}T00:00:00`);
+}
+
+/**
+ * Edits a sprint's start/end dates — also while it's running, to extend or
+ * shorten it. Only changed fields are sent, so an untouched date keeps its
+ * original time of day. A started sprint must keep both dates.
+ */
+export function EditSprintDatesDialog({
+  sprint,
+  locale,
+  onClose,
+  onConfirm,
+}: {
+  sprint: Sprint | null;
+  locale: string;
+  onClose: () => void;
+  onConfirm: (dates: { startAt?: Date | null; endAt?: Date | null }) => void;
+}) {
+  const { t } = useTranslation("board");
+  const [startDraft, setStartDraft] = useState("");
+  const [endDraft, setEndDraft] = useState("");
+  useEffect(() => {
+    if (sprint) {
+      setStartDraft(toDateInput(sprint.startAt));
+      setEndDraft(toDateInput(sprint.endAt));
+    }
+  }, [sprint]);
+
+  const isActive = sprint?.state === "active";
+  const initialStart = toDateInput(sprint?.startAt);
+  const initialEnd = toDateInput(sprint?.endAt);
+  const error =
+    isActive && (!startDraft || !endDraft)
+      ? t("backlog.editDatesBothRequired")
+      : startDraft && endDraft && endDraft <= startDraft
+        ? t("backlog.editDatesEndBeforeStart")
+        : null;
+  const changed = startDraft !== initialStart || endDraft !== initialEnd;
+
+  function submit() {
+    if (error || !changed) return;
+    const dates: { startAt?: Date | null; endAt?: Date | null } = {};
+    if (startDraft !== initialStart) dates.startAt = startDraft ? fromDateInput(startDraft) : null;
+    if (endDraft !== initialEnd) dates.endAt = endDraft ? fromDateInput(endDraft) : null;
+    onConfirm(dates);
+  }
+
+  return (
+    <Dialog
+      open={!!sprint}
+      onClose={onClose}
+      size="sm"
+      title={sprint ? t("backlog.editDatesTitle", { name: sprint.name }) : ""}
+      description={isActive ? t("backlog.editDatesActiveBody") : undefined}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <Button variant="primary" onClick={submit} disabled={!!error || !changed}>
+            {t("save")}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <FormField label={t("sprint.wizardCustomStartLabel")} htmlFor="sprint-dates-start">
+            <TextField id="sprint-dates-start" type="date" lang={locale} value={startDraft} onChange={(e) => setStartDraft(e.target.value)} />
+          </FormField>
+          <FormField label={t("sprint.wizardCustomEndLabel")} htmlFor="sprint-dates-end">
+            <TextField id="sprint-dates-end" type="date" lang={locale} value={endDraft} min={startDraft || undefined} onChange={(e) => setEndDraft(e.target.value)} />
+          </FormField>
+        </div>
+        {error && <p className="type-small text-danger">{error}</p>}
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
   );
 }
 

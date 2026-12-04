@@ -818,7 +818,13 @@
     "deleteSprintMoveToBacklog": "Move to backlog",
     "deleteSprintArchiveIssues": "Archive issues",
     "deleteSprintArchiveHint": "Archived issues can be restored from the issue.",
-    "deleteSprintConfirm": "Delete sprint"
+    "deleteSprintConfirm": "Delete sprint",
+    "editDates": "Edit dates",
+    "editDatesHint": "Change the sprint's dates",
+    "editDatesTitle": "Dates for {{name}}",
+    "editDatesActiveBody": "This sprint is running — move the end date to extend or shorten it.",
+    "editDatesBothRequired": "A started sprint needs both a start and an end date.",
+    "editDatesEndBeforeStart": "The end date must be after the start date."
   },
   "tableEdit": {
     "selectRow": "Select {{key}}",
