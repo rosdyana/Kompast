@@ -3,11 +3,8 @@ import { Link, useRouter } from "@tanstack/react-router";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -48,6 +45,7 @@ import {
   IssueTypePicker,
   pickDefaultIssueType,
   standardIssueTypes,
+  useBoardSensors,
   useIntlLocale,
   useProjectLookups,
   useSuppressClickAfterDrag,
@@ -112,7 +110,7 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
   const [aiError, setAiError] = useState<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const suppress = useSuppressClickAfterDrag();
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useBoardSensors();
   const refreshId = useRef(0);
 
   const typesById = useMemo(() => new Map(data.issueTypes.map((tp) => [tp.id, tp])), [data.issueTypes]);
@@ -638,6 +636,7 @@ function SprintHeader({
       {renaming ? (
         <input
           autoFocus
+          aria-label={t("sprint.nameLabel")}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={save}
@@ -910,6 +909,7 @@ function CreateRow({
         }}
         // While the type menu is open the input is only blurred by the menu taking focus, so don't close the row then.
         onBlur={() => !value.trim() && !typeMenuOpen && setOpen(false)}
+        aria-label={t("backlog.createIssuePlaceholder")}
         placeholder={t("backlog.createIssuePlaceholder")}
         className="kp-input h-9 min-w-0 flex-1"
       />

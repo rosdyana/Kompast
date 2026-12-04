@@ -150,7 +150,7 @@ export function SelectMenu(props: SingleSelectMenuProps | MultiSelectMenuProps) 
                   <span
                     className={clsx(
                       "grid h-4 w-4 flex-none place-items-center rounded-[4px] border",
-                      selected ? "border-accent bg-accent text-white" : "border-border-2",
+                      selected ? "border-accent bg-accent text-on-fill" : "border-border-2",
                     )}
                   >
                     {selected && <Check size={12} strokeWidth={3} />}

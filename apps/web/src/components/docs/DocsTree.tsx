@@ -55,9 +55,9 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
         <button
           type="button"
           onClick={() => tree.toggle(page.id)}
-          aria-label={isOpen ? "Collapse" : "Expand"}
+          aria-label={isOpen ? t("docsTree.collapse") : t("docsTree.expand")}
           aria-expanded={isOpen}
-          className="relative grid h-[22px] w-[22px] flex-none place-items-center rounded-[4px] text-text-3 hover:bg-surface-4 hover:text-text"
+          className="relative grid h-6 w-6 flex-none place-items-center rounded-[4px] text-text-3 hover:bg-surface-4 hover:text-text"
         >
           <span className="transition-opacity group-hover/row:opacity-0">
             <PageIcon icon={page.icon} size={16} />
@@ -79,9 +79,9 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
           <button
             type="button"
             onClick={() => tree.onAddChild!(page.id)}
-            aria-label={t("docsTree.addChild", { defaultValue: "Add a page inside" })}
-            title={t("docsTree.addChild", { defaultValue: "Add a page inside" })}
-            className="grid h-[22px] w-[22px] flex-none place-items-center rounded-[4px] text-text-3 opacity-0 hover:bg-surface-4 hover:text-text focus-visible:opacity-100 group-hover/row:opacity-100"
+            aria-label={t("docsTree.addChild")}
+            title={t("docsTree.addChild")}
+            className="grid h-6 w-6 flex-none place-items-center rounded-[4px] text-text-3 opacity-0 hover:bg-surface-4 hover:text-text focus-visible:opacity-100 group-hover/row:opacity-100"
           >
             <Plus size={14} strokeWidth={2} />
           </button>

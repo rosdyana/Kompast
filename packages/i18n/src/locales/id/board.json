@@ -36,6 +36,7 @@
     "stateClosed": "Selesai",
     "selectPlaceholder": "Pilih sprint…",
     "newNamePlaceholder": "Nama sprint baru…",
+    "nameLabel": "Nama sprint",
     "addButton": "Sprint",
     "start": "Mulai sprint",
     "complete": "Selesaikan sprint",
@@ -591,6 +592,7 @@
     }
   },
   "boardView": {
+    "issueTitleLabel": "Judul tiket",
     "searchPlaceholder": "Cari di board",
     "movedToColumn": "Dipindahkan ke {{column}}",
     "movedCount_one": "1 kartu dipindahkan ke {{column}}",

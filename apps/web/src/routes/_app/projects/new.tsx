@@ -74,7 +74,7 @@ function NewProjectPage() {
           description={shell.isSuperAdmin ? t("noEligibleTeamSuperAdmin") : t("noEligibleTeamMember")}
           action={
             shell.isSuperAdmin && (
-              <Link to="/teams/new" className="inline-flex h-8 items-center rounded-[6px] bg-accent px-3 text-[14px] font-medium text-white hover:bg-accent-hover">
+              <Link to="/teams/new" className="inline-flex h-8 items-center rounded-[6px] bg-accent px-3 text-[14px] font-medium text-on-fill hover:bg-accent-hover">
                 {t("createTeam")}
               </Link>
             )

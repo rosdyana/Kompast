@@ -99,7 +99,7 @@ export function SidebarShell({ children, className }: SidebarShellProps) {
           // desktop column
           "md:static md:translate-x-0",
           collapsed ? "md:w-0 md:border-r-0" : "md:w-[248px] md:border-r",
-          mounted && "transition-[width,transform] duration-200 ease-out",
+          mounted && "transition-[width,transform] duration-200 ease-out motion-reduce:transition-none",
           className,
         )}
       >

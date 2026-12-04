@@ -89,7 +89,7 @@ export function NotificationBell() {
       >
         <Bell size={17} strokeWidth={1.75} />
         {unreadCount > 0 && (
-          <span className="absolute right-0.5 top-0.5 grid h-[15px] min-w-[15px] place-items-center rounded-full border-2 border-bg bg-danger px-[3px] text-[9px] font-bold leading-none text-white">
+          <span className="absolute right-0.5 top-0.5 grid h-[15px] min-w-[15px] place-items-center rounded-full border-2 border-bg bg-danger px-[3px] text-[9px] font-bold leading-none text-on-fill">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}

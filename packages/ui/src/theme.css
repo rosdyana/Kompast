@@ -60,6 +60,13 @@
   --violet-soft: #efecf8;
   --danger: #bf4a3b;
   --danger-soft: #f8eae7;
+  /* Ink for text and glyphs ON a saturated fill (primary/danger buttons,
+     issue-type tiles, checked checkboxes, swatches). White here; dark in
+     dark mode, where every fill turns pastel and white drops below 3:1. */
+  --on-fill: #ffffff;
+  /* Form-field boundary: >=3:1 against both canvas and surface (WCAG
+     1.4.11). --border2 stays the quieter divider hairline. */
+  --border-input: #8f8c85;
   --overlay: rgba(40, 38, 33, 0.32);
   --shadow: 0 0 0 1px rgba(40, 38, 33, 0.05), 0 4px 10px -2px rgba(40, 38, 33, 0.08), 0 16px 36px -12px rgba(40, 38, 33, 0.18);
   --shadow-card: 0 1px 1px rgba(40, 38, 33, 0.05), 0 0 0 1px rgba(40, 38, 33, 0.06);
@@ -109,6 +116,8 @@
   --violet-soft: #2b2540;
   --danger: #e38a7a;
   --danger-soft: #3a2420;
+  --on-fill: #1f1f1e;
+  --border-input: #75736d;
   --overlay: rgba(0, 0, 0, 0.5);
   --shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 4px 10px -2px rgba(0, 0, 0, 0.45), 0 16px 36px -12px rgba(0, 0, 0, 0.6);
   --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -151,6 +160,8 @@
   --color-violet-soft: var(--violet-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-on-fill: var(--on-fill);
+  --color-border-input: var(--border-input);
 
   /* shadcn/ui's semantic token names, registered so Tailwind actually
      generates the utilities @blocknote/shadcn's compiled classes use
@@ -210,6 +221,14 @@
   font-weight: 650;
   line-height: 1.25;
   letter-spacing: var(--tracking-tightest);
+}
+/* Dialog, panel and settings-section titles: between title and headline. */
+@utility type-heading {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 @utility type-headline {
   font-family: var(--font-sans);
@@ -394,7 +413,7 @@ button:disabled {
   width: 100%;
   min-height: 32px;
   border-radius: 6px;
-  border: 1px solid var(--border2);
+  border: 1px solid var(--border-input);
   /* background-color, not the `background` shorthand: the shorthand resets
      .kp-select's background-image chevron on elements carrying both. */
   background-color: var(--surface);
@@ -431,7 +450,7 @@ textarea.kp-input {
 /* Compact bordered field (dense property rows, toolbars). */
 .kp-field {
   border-radius: 6px;
-  border: 1px solid var(--border2);
+  border: 1px solid var(--border-input);
   background-color: var(--surface);
   color: var(--text);
   padding: 3px 8px;

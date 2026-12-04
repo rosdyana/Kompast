@@ -66,7 +66,7 @@ export function SprintSetupWizard({ boardId, onCreated }: { boardId: string; onC
             <CalendarRange size={19} />
           </span>
           <div>
-            <h2 className="type-headline text-[17px]">{t("sprint.wizardHeading")}</h2>
+            <h2 className="type-heading">{t("sprint.wizardHeading")}</h2>
             <p className="mt-0.5 type-small text-text-2">{t("sprint.wizardSubtitle")}</p>
           </div>
         </div>

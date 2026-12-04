@@ -53,7 +53,7 @@ export function ColorSwatchPicker({ value, onChange, label }: { value: string; o
                   setOpen(false);
                 }}
                 aria-label={tone.replace(/var\(--|\)/g, "")}
-                className={cn("grid h-6 w-6 place-items-center rounded-[5px] text-white ring-offset-2 ring-offset-surface", value === tone && "ring-2 ring-text-3")}
+                className={cn("grid h-6 w-6 place-items-center rounded-[5px] text-on-fill ring-offset-2 ring-offset-surface", value === tone && "ring-2 ring-text-3")}
                 style={{ background: tone }}
               >
                 {value === tone && <Check size={13} strokeWidth={3} />}

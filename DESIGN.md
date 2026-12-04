@@ -26,6 +26,8 @@ colors:
   violet-soft: "#efecf8"
   danger: "#bf4a3b"
   danger-soft: "#f8eae7"
+  on-fill: "#ffffff"
+  border-input: "#8f8c85"
 typography:
   display:
     fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI Variable Text, Segoe UI, Helvetica Neue, Helvetica, Arial, PingFang TC, Microsoft JhengHei, Noto Sans TC, sans-serif"
@@ -45,6 +47,12 @@ typography:
     fontWeight: 650
     lineHeight: 1.25
     letterSpacing: "-0.015em"
+  heading:
+    fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI Variable Text, Segoe UI, Helvetica Neue, Helvetica, Arial, PingFang TC, Microsoft JhengHei, Noto Sans TC, sans-serif"
+    fontSize: "17px"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "-0.01em"
   headline:
     fontFamily: "ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI Variable Text, Segoe UI, Helvetica Neue, Helvetica, Arial, PingFang TC, Microsoft JhengHei, Noto Sans TC, sans-serif"
     fontSize: "15px"
@@ -269,14 +277,16 @@ A warm-neutral workshop palette: near-white paper, graphite ink, one calm cobalt
 - **Graphite Ink** (text): body text, at roughly 11:1 on the canvas.
 - **Slate Ink** (text2): secondary text, ghost button labels, and todo lozenges.
 - **Stone Ink** (text3): placeholders, icons in nav rows, issue keys at rest, hints, and field hover borders.
-- **Hairline** (border) and **Hairline Deep** (border2): structural dividers, and control or table-cell borders.
+- **Hairline** (border) and **Hairline Deep** (border2): structural dividers, and outline-button or table-cell borders.
+- **Field Edge** (border-input): the resting border of standard and compact fields, at least 3:1 against canvas and surface in both themes (dark `#75736d`), so an empty field is findable.
+- **On-Fill Ink** (on-fill): text and marks on a saturated fill (primary and danger buttons, type tiles, checked boxes, swatches, count badges). White in light mode; charcoal `#1f1f1e` in dark mode, where every fill is pastel and white falls under 3:1. Never write `text-white` on a token fill.
 
 Dark mode redefines every name under `[data-theme="dark"]` (canvas `#1f1f1e`, ink `#dfded9`, accent `#6f9bef`). Components never branch on theme. They read the same names.
 
 ### Named Rules
 **The Stored Name Rule.** Issue types, statuses, columns, and priority levels store their color in the database as `var(--name)` strings (for example `var(--text3)`, `var(--indigo)`, `var(--amber)`). Retune any value freely. Never rename or remove a token name, or existing data silently loses its color.
 
-**The Comfortable Contrast Rule.** No pure-white canvas and no pure-black text. The canvas is `bg`, the ink is `text`, and dark mode is charcoal with off-white ink. Pure white appears only as the Card White surface and as the mark on saturated fills (primary and danger buttons, type tiles, project tiles).
+**The Comfortable Contrast Rule.** No pure-white canvas and no pure-black text. The canvas is `bg`, the ink is `text`, and dark mode is charcoal with off-white ink. Pure white appears only as the Card White surface and, in light mode, as On-Fill Ink on saturated fills (primary and danger buttons, type tiles). Project tiles keep a white letter in both themes because their `--tile-*` fills stay deep.
 
 **The One Blue Rule.** Cobalt means "act here" or "you are here": action, focus, selection. Navy is the brand, not a second interactive color.
 
@@ -291,8 +301,9 @@ Dark mode redefines every name under `[data-theme="dark"]` (canvas `#1f1f1e`, in
 ### Hierarchy
 - **Display** (700, 30px, 1.2, -0.02em): the largest product heading.
 - **Doc Title** (700, 40px, 1.2, -0.02em): the Notion-style page title. It is an auto-growing textarea under a 64px emoji icon.
-- **Title** (650, 22px, 1.25): page headers (PageHeader) for settings, teams, tokens, and the docs index.
-- **Headline** (600, 15px, 1.35): card headers, empty-state titles, and dialog titles (set to 17px in Dialog).
+- **Title** (650, 22px, 1.25): page headers (PageHeader) for settings, teams, tokens, and the docs index, and the issue detail title.
+- **Heading** (600, 17px, 1.3, -0.01em): dialog titles, settings-section and project-settings section titles, the Ask source panel title, and the share-link gate.
+- **Headline** (600, 15px, 1.35): card headers and empty-state titles.
 - **Doc Body** (400, 16px, 1.65): the doc reading column. Doc headings follow Notion's scale: 1.875em, 1.5em, and 1.25em at 650 weight, with more air above than below.
 - **Body** (400, 14px, 1.5): the app default for rows, fields, buttons, and descriptions.
 - **Small** (400, 12.5px, 1.45): hints, descriptions, and metadata lines.
@@ -335,7 +346,7 @@ Corners are gently rounded and step up with the size of the object. 4px is for t
 ### Buttons
 Quiet, compact, and flat. Color is saved for the one action that matters.
 - **Shape:** 6px radius, medium weight, a 6px icon gap. Heights are xs 24px (12px text), sm 28px (13px), md 32px (14px, the default), and lg 40px (14px). The icon-only form is square at the same heights.
-- **Primary:** a Calm Cobalt fill with white text and a 1px inner bottom shade. Hover moves to accent-hover.
+- **Primary:** a Calm Cobalt fill with On-Fill Ink text and a 1px inner bottom shade. Hover moves to accent-hover.
 - **Outline (default):** Card White with a Hairline Deep border. Hover goes to surface2, press to surface3.
 - **Secondary:** a Hover Linen fill; hover goes to surface4.
 - **Ghost:** Slate Ink text with no fill. Hover shows the surface3 fill and Graphite text. IconButton is a ghost at sm (28px), the toolbar and row-action workhorse.
@@ -349,10 +360,10 @@ Quiet, compact, and flat. Color is saved for the one action that matters.
 - **CountPill:** an 18px circle-pill with 11px semibold tabular text on surface3.
 
 ### Status Lozenge (signature)
-Jira's most recognizable glyph. It is 20px tall with a 4px radius. The bold form is 11px, 700 weight, uppercase, with 0.03em tracking; the subtle form is 12px medium in sentence case. The text is the status color, and the fill is that same color mixed 14% into surface. With no stored color, the category decides: todo uses text2, in progress uses accent-text, and done uses green. StatusDot is an 8px circle for column headers and dense lists.
+Jira's most recognizable glyph. It is 20px tall with a 4px radius. The bold form is 11px, 700 weight, uppercase, with 0.03em tracking; the subtle form is 12px medium in sentence case. The text is the status color mixed 75% with Graphite Ink (so every seeded hue clears 4.5:1 in both themes), and the fill is that same color mixed 14% into surface. With no stored color, the category decides: todo uses text2, in progress uses accent-text, and done uses green. StatusDot is an 8px circle for column headers and dense lists.
 
 ### Issue Type Tile and Priority Chevron (signature)
-- **Type tile:** a 16px square with a 4px radius, a colored fill, and a white Lucide mark (stroke 2.75, 66% of the tile). Epic is a violet tile with a filled bolt, story is green with a filled bookmark, bug is danger with a bug mark, task is accent with a check, and subtask is accent with a corner arrow. Custom types use their stored color.
+- **Type tile:** a 16px square with a 4px radius, a colored fill, and an On-Fill Ink Lucide mark (stroke 2.75, 66% of the tile). Epic is a violet tile with a filled bolt, story is green with a filled bookmark, bug is danger with a bug mark, task is accent with a check, and subtask is accent with a corner arrow. Custom types use their stored color.
 - **Priority:** Lucide chevrons at 16px with stroke 2.5. Critical, highest, and blocker use a danger double-up. High is a single up in danger mixed 70% with amber. Medium is an amber equals sign. Low is an accent single-down, and lowest is an accent double-down. Admin-created levels fall back to an 8px dot in their own color.
 
 ### Avatars
@@ -366,7 +377,7 @@ Circles, 22px by default, with initials at 40% of the size in semibold. The tone
 - **Empty state:** centered, 48px of vertical padding, and an optional 40px icon tile on surface3. It has a Headline title, a Small description capped at 420px, and one action. The panel variant is dashed and sits on surface2.
 
 ### Inputs / Fields
-- **Standard field:** at least 32px tall, a 6px radius, a Hairline Deep border, Card White, 5px by 10px padding, and 14px text. Hover moves the border to Stone Ink. Focus moves the border to accent with the 3px Cobalt Wash halo, over a 120ms transition.
+- **Standard field:** at least 32px tall, a 6px radius, a Field Edge border, Card White, 5px by 10px padding, and 14px text. Hover moves the border to Stone Ink. Focus moves the border to accent with the 3px Cobalt Wash halo, over a 120ms transition.
 - **Compact field:** the same frame at 3px by 8px and 13px, for dense property rows and toolbars.
 - **Quiet field:** borderless and transparent at rest. Hover shows the surface3 fill; focus shows Card White, an accent border, and the halo. This is the click-to-edit look for the detail page and table cells.
 - **Select:** native `<select>` with a themed 12px chevron. Pill select is the colored status control (the stored color set inline, with the halo on focus).

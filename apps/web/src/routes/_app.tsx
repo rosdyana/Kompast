@@ -140,10 +140,16 @@ function Workbench() {
   return (
     <WorkbenchContext.Provider value={workbench}>
       <div className="flex h-screen overflow-hidden bg-bg print:block print:h-auto print:overflow-visible">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-[6px] focus:bg-surface focus:px-3 focus:py-2 focus:text-[14px] focus:font-medium focus:text-text focus:shadow-kp"
+        >
+          {t("skipToContent")}
+        </a>
         <SidebarShell className="print:hidden">
           <AppSidebar shell={shell} />
         </SidebarShell>
-        <main className="flex min-w-0 flex-1 flex-col print:block print:flex-none">
+        <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col focus:outline-none print:block print:flex-none">
           <Topbar canCreateIssue={shell.projects.length > 0} />
           <div id="kp-main-scroll" className="min-h-0 flex-1 overflow-auto print:h-auto print:overflow-visible">
             <Outlet />

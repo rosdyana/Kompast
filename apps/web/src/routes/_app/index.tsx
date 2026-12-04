@@ -172,7 +172,7 @@ function HomePage() {
             description={canCreateProject ? t("projectsEmptyHint") : t("projectsEmptyMember")}
             action={
               canCreateProject && (
-                <Link to="/projects/new" className="inline-flex h-8 items-center rounded-[6px] bg-accent px-3 text-[14px] font-medium text-white hover:bg-accent-hover">
+                <Link to="/projects/new" className="inline-flex h-8 items-center rounded-[6px] bg-accent px-3 text-[14px] font-medium text-on-fill hover:bg-accent-hover">
                   {t("createProject")}
                 </Link>
               )

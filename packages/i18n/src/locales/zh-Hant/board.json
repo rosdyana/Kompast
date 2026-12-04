@@ -36,6 +36,7 @@
     "stateClosed": "已完成",
     "selectPlaceholder": "選擇衝刺…",
     "newNamePlaceholder": "新衝刺名稱…",
+    "nameLabel": "衝刺名稱",
     "addButton": "衝刺",
     "start": "開始衝刺",
     "complete": "完成衝刺",
@@ -591,6 +592,7 @@
     }
   },
   "boardView": {
+    "issueTitleLabel": "工單標題",
     "searchPlaceholder": "搜尋看板",
     "movedToColumn": "已移至 {{column}}",
     "movedCount": "已將 {{count}} 張卡片移至 {{column}}",

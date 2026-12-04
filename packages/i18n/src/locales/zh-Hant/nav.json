@@ -2,6 +2,8 @@
   "workspaceFallback": "工作區",
   "expandSidebar": "開啟側邊欄 — {{name}}",
   "collapseSidebar": "關閉側邊欄",
+  "skipToContent": "跳到主要內容",
+  "mainNavigation": "主要導覽",
   "memberCount_other": "Workspace · {{count}} 位成員",
   "home": "首頁",
   "askKompast": "詢問 Kompast",

@@ -5,11 +5,63 @@ import { useTranslation, type SupportedLocale } from "@kompast/i18n";
 import type { getProjectBoardFn } from "@/lib/server-fns/projects";
 import { listWorkflowStatusesFn } from "@/lib/server-fns/board-columns";
 import { getCreateIssueContextFn } from "@/lib/server-fns/issues";
+import { KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type KeyboardCodes } from "@dnd-kit/core";
+import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 
 export type BoardData = Awaited<ReturnType<typeof getProjectBoardFn>>;
 export type BoardIssue = BoardData["columns"][number]["issues"][number];
 export type WorkflowStatus = Awaited<ReturnType<typeof listWorkflowStatusesFn>>[number];
 export type ProjectMember = Awaited<ReturnType<typeof getCreateIssueContextFn>>["members"][number];
+
+function isEditableTarget(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  return !!el?.closest?.('input, textarea, select, [contenteditable="true"]');
+}
+
+/** Mouse and pen only: touch goes through TouchSensor's press-and-hold so a swipe still scrolls the board. */
+class MousePenPointerSensor extends PointerSensor {
+  static override activators: typeof PointerSensor.activators = [
+    {
+      eventName: "onPointerDown",
+      handler: (event: ReactPointerEvent, options) =>
+        event.nativeEvent.pointerType !== "touch" && PointerSensor.activators[0]!.handler(event, options),
+    },
+  ];
+}
+
+class GuardedTouchSensor extends TouchSensor {
+  static override activators: typeof TouchSensor.activators = [
+    {
+      eventName: "onTouchStart",
+      handler: (event: ReactTouchEvent, options) =>
+        !isEditableTarget(event.target) && TouchSensor.activators[0]!.handler(event, options),
+    },
+  ];
+}
+
+class GuardedKeyboardSensor extends KeyboardSensor {
+  static override activators: typeof KeyboardSensor.activators = [
+    {
+      eventName: "onKeyDown",
+      handler: (event: ReactKeyboardEvent, options, context) =>
+        !isEditableTarget(event.target) && KeyboardSensor.activators[0]!.handler(event, options, context),
+    },
+  ];
+}
+
+const SPACE_ONLY: KeyboardCodes = { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] };
+
+/**
+ * Board drag sensors: mouse/pen drag after 4px; touch after a 250ms hold (so swipes scroll);
+ * optional keyboard pick-up with Space (Enter stays "open"), arrows to move, Space/Enter to drop, Escape to cancel.
+ */
+export function useBoardSensors({ keyboard = false }: { keyboard?: boolean } = {}) {
+  // All three descriptors are created unconditionally (hooks can't be conditional); useSensors drops nulls.
+  const mousePen = useSensor(MousePenPointerSensor, { activationConstraint: { distance: 4 } });
+  const touch = useSensor(GuardedTouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } });
+  const kbd = useSensor(GuardedKeyboardSensor, { keyboardCodes: SPACE_ONLY });
+  return useSensors(mousePen, touch, keyboard ? kbd : null);
+}
 
 export const INTL_LOCALE: Record<SupportedLocale, string> = { en: "en-US", id: "id-ID", "zh-Hant": "zh-Hant-TW" };
 

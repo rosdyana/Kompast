@@ -19,7 +19,7 @@ export function SettingsSection({
     <section className={cn("mb-10 last:mb-0", className)}>
       <div className="mb-4 flex flex-wrap items-start gap-3 border-b border-border pb-3">
         <div className="min-w-0 flex-1">
-          <h2 className="type-headline text-[17px]">{title}</h2>
+          <h2 className="type-heading">{title}</h2>
           {description && <p className="mt-1 max-w-[640px] type-body text-text-2">{description}</p>}
         </div>
         {aside && <div className="flex flex-none items-center gap-2">{aside}</div>}

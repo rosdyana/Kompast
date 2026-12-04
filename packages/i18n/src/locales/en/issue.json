@@ -1,4 +1,5 @@
 {
+  "issueTitleLabel": "Issue title",
   "statusLabel": "Status",
   "createdUpdatedMeta": "Created {{created}} · Updated {{updated}}",
   "assigneeLabel": "Assignee",

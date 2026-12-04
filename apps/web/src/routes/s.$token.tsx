@@ -139,7 +139,7 @@ function SharedPage() {
           <span className="mb-4 grid h-11 w-11 place-items-center rounded-full bg-surface-3 text-text-2">
             <Lock size={18} />
           </span>
-          <h1 className="mb-1 text-[18px] font-semibold">{t("signInRequiredTitle")}</h1>
+          <h1 className="mb-1 type-heading">{t("signInRequiredTitle")}</h1>
           <p className="mb-5 text-[14px] text-text-2">{t("signInRequiredBody")}</p>
           <Button variant="primary" className="w-full" onClick={() => window.location.assign(`/login?redirect=${encodeURIComponent(`/s/${token}`)}`)}>
             <LogIn size={15} />
@@ -157,7 +157,7 @@ function SharedPage() {
           <span className="mb-4 grid h-11 w-11 place-items-center rounded-full bg-surface-3 text-text-2">
             {meta.icon ? <Icon icon={meta.icon} size={22} /> : <Lock size={18} />}
           </span>
-          <h1 className="mb-1 text-[18px] font-semibold">{meta.title || t("untitled")}</h1>
+          <h1 className="mb-1 type-heading">{meta.title || t("untitled")}</h1>
           <p className="mb-5 text-[14px] text-text-2">{t("passwordProtected")}</p>
           <form
             className="flex w-full flex-col gap-2"

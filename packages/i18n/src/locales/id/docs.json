@@ -7,6 +7,8 @@
   "docsTree": {
     "noPagesYet": "Belum ada halaman",
     "addChild": "Tambah halaman di dalamnya",
+    "expand": "Bentangkan",
+    "collapse": "Ciutkan",
     "noPagesInside": "Tidak ada halaman di dalamnya"
   },
   "editor": {
