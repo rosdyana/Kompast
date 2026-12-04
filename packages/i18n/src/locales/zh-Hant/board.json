@@ -809,7 +809,13 @@
     "deleteSprintMoveToBacklog": "移至待辦清單",
     "deleteSprintArchiveIssues": "封存議題",
     "deleteSprintArchiveHint": "已封存的議題可從該議題頁面還原。",
-    "deleteSprintConfirm": "刪除衝刺"
+    "deleteSprintConfirm": "刪除衝刺",
+    "editDates": "編輯日期",
+    "editDatesHint": "變更衝刺日期",
+    "editDatesTitle": "{{name}} 的日期",
+    "editDatesActiveBody": "此衝刺正在進行中——調整結束日期即可延長或縮短。",
+    "editDatesBothRequired": "已開始的衝刺必須同時有開始與結束日期。",
+    "editDatesEndBeforeStart": "結束日期必須晚於開始日期。"
   },
   "tableEdit": {
     "selectRow": "選取 {{key}}",

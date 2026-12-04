@@ -83,7 +83,7 @@ export function Tabs({ items, active, onChange, className, variant = "underline"
     );
   }
   return (
-    <div role="tablist" onKeyDown={onKeyDown} className={clsx("flex gap-1 overflow-x-auto", className)}>
+    <div role="tablist" onKeyDown={onKeyDown} className={clsx("flex gap-1 overflow-x-auto overflow-y-hidden", className)}>
       {items.map((item, index) => {
         const isActive = item.key === active;
         return (
@@ -97,7 +97,7 @@ export function Tabs({ items, active, onChange, className, variant = "underline"
             onClick={() => onChange(item.key)}
             className={clsx(
               "relative flex h-9 flex-none items-center gap-1.5 whitespace-nowrap rounded-t-[4px] px-2.5 text-[14px] transition-colors",
-              "after:absolute after:inset-x-1.5 after:-bottom-px after:h-[2px] after:rounded-full",
+              "after:absolute after:inset-x-1.5 after:bottom-0 after:h-[2px] after:rounded-full",
               isActive
                 ? "font-medium text-accent-text after:bg-accent"
                 : "text-text-2 after:bg-transparent hover:bg-surface-3 hover:text-text",

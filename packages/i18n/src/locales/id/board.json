@@ -810,7 +810,13 @@
     "deleteSprintMoveToBacklog": "Pindahkan ke backlog",
     "deleteSprintArchiveIssues": "Arsipkan issue",
     "deleteSprintArchiveHint": "Issue yang diarsipkan dapat dipulihkan dari issue tersebut.",
-    "deleteSprintConfirm": "Hapus sprint"
+    "deleteSprintConfirm": "Hapus sprint",
+    "editDates": "Ubah tanggal",
+    "editDatesHint": "Ubah tanggal sprint",
+    "editDatesTitle": "Tanggal {{name}}",
+    "editDatesActiveBody": "Sprint ini sedang berjalan — geser tanggal selesai untuk memperpanjang atau mempersingkatnya.",
+    "editDatesBothRequired": "Sprint yang sudah dimulai harus punya tanggal mulai dan selesai.",
+    "editDatesEndBeforeStart": "Tanggal selesai harus setelah tanggal mulai."
   },
   "tableEdit": {
     "selectRow": "Pilih {{key}}",
