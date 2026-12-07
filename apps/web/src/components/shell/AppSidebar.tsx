@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -28,7 +28,6 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { Avatar } from "@kompast/ui/Avatar";
 import { Kbd } from "@kompast/ui/Kbd";
 import { Popover } from "@kompast/ui/Popover";
 import { MenuItem, MenuList, MenuSeparator, MenuLabel } from "@kompast/ui/Menu";
@@ -43,6 +42,7 @@ import { cn } from "@/lib/cn";
 import { DocsTree, PageIcon, type DocsTreePage } from "@/components/docs/DocsTree";
 import { CompassMark, ProjectIcon } from "./ProjectIcon";
 import { useWorkbench } from "./WorkbenchContext";
+import { ReleaseNotesDialog } from "./ReleaseNotesDialog";
 
 export interface SidebarShellData {
   user: { id: string; name: string };
@@ -68,6 +68,72 @@ function NavLink({ to, icon, children, hint }: { to: "/" | "/ask" | "/docs/trash
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint}
     </Link>
+  );
+}
+
+function FooterIconLink({ to, label, icon }: { to: "/docs/trash" | "/settings"; label: string; icon: ReactNode }) {
+  const { setMobileOpen } = useSidebarCollapsed();
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      title={label}
+      onClick={() => setMobileOpen(false)}
+      activeProps={{ className: "bg-surface-4 text-text" }}
+      className="grid h-7 w-7 place-items-center rounded-[6px] text-text-3 hover:bg-surface-3 hover:text-text"
+    >
+      {icon}
+    </Link>
+  );
+}
+
+const LAST_SEEN_VERSION_KEY = "kompast:lastSeenVersion";
+
+/**
+ * Bottom row: the version opens the release notes (with an unread dot after an
+ * upgrade), then Trash and, for admins, Settings.
+ */
+function SidebarFooter({ isAdmin }: { isAdmin: boolean }) {
+  const { t } = useTranslation("nav");
+  const [unseen, setUnseen] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+
+  // Read after mount: localStorage doesn't exist during SSR, so the dot is client-only.
+  useEffect(() => {
+    try {
+      setUnseen(localStorage.getItem(LAST_SEEN_VERSION_KEY) !== __APP_VERSION__);
+    } catch {
+      // Storage blocked: no dot.
+    }
+  }, []);
+
+  function openReleaseNotes() {
+    setReleaseNotesOpen(true);
+    setUnseen(false);
+    try {
+      localStorage.setItem(LAST_SEEN_VERSION_KEY, __APP_VERSION__);
+    } catch {
+      // Storage blocked: the dot may show again next visit.
+    }
+  }
+
+  return (
+    <div className="flex h-11 flex-none items-center gap-0.5 border-t border-border px-2">
+      <button
+        type="button"
+        onClick={openReleaseNotes}
+        aria-label={t("releaseNotesOpen", { version: __APP_VERSION__ })}
+        title={t("releaseNotes")}
+        className="mr-auto inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12.5px] tabular-nums text-text-2 hover:bg-surface-3 hover:text-text"
+      >
+        {unseen && <span className="h-[7px] w-[7px] flex-none rounded-full bg-accent" />}
+        v{__APP_VERSION__}
+        {unseen && <span className="sr-only">{t("newReleaseDot")}</span>}
+      </button>
+      <FooterIconLink to="/docs/trash" label={t("trash")} icon={<Trash2 size={16} strokeWidth={1.75} />} />
+      {isAdmin && <FooterIconLink to="/settings" label={t("settings")} icon={<Settings size={16} strokeWidth={1.75} />} />}
+      <ReleaseNotesDialog open={releaseNotesOpen} onClose={() => setReleaseNotesOpen(false)} />
+    </div>
   );
 }
 
@@ -608,21 +674,7 @@ export function AppSidebar({ shell }: { shell: SidebarShellData }) {
         </div>
       </nav>
 
-      <div className="flex flex-none flex-col gap-px border-t border-border px-2 py-2">
-        <NavLink to="/docs/trash" icon={<Trash2 size={16} strokeWidth={1.75} />}>
-          {t("trash")}
-        </NavLink>
-        {shell.isAdmin && (
-          <NavLink to="/settings" icon={<Settings size={16} strokeWidth={1.75} />}>
-            {t("settings")}
-          </NavLink>
-        )}
-        <div className="flex h-9 items-center gap-2 px-2">
-          <Avatar name={shell.user.name} size={22} />
-          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-text">{shell.user.name}</span>
-          <span className="flex-none text-[11.5px] tabular-nums text-text-3">v{__APP_VERSION__}</span>
-        </div>
-      </div>
+      <SidebarFooter isAdmin={shell.isAdmin} />
     </>
   );
 }

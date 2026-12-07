@@ -78,6 +78,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - A ⌘K command palette, a global quick-create dialog and keyboard shortcuts.
 - Light and dark themes.
 - UI in English, Bahasa Indonesia and Traditional Chinese.
+- Clicking the version number in the sidebar opens release notes for the current and past versions, in your language.
 - Pluggable file storage: local disk, or Google Cloud Storage with direct browser uploads.
 
 ## Screenshots

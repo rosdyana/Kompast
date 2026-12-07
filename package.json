@@ -22,7 +22,9 @@
     "release": "node scripts/release.mjs patch",
     "release:patch": "node scripts/release.mjs patch",
     "release:minor": "node scripts/release.mjs minor",
-    "release:major": "node scripts/release.mjs major"
+    "release:major": "node scripts/release.mjs major",
+    "changelog:check": "node scripts/changelog-notes.mjs --check",
+    "changelog:backfill": "node scripts/changelog-backfill.mjs"
   },
   "devDependencies": {
     "turbo": "^2.11.13",
