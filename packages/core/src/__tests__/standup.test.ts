@@ -4,7 +4,7 @@ import { loadEnv } from "@kompast/env";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createProject } from "../project";
-import { createIssue, moveIssue, updateIssue, recordHistoricalFieldChange } from "../issue";
+import { createIssue, moveIssue, updateIssue, recordHistoricalFieldChange, recordHistoricalStatusChange } from "../issue";
 import { addComment } from "../comment";
 import { createSprint, addIssueToSprint, startSprint } from "../sprint";
 import { logWork } from "../worklog";
@@ -171,25 +171,37 @@ describe("standup digest", () => {
     expect(allIssueIds).not.toContain(offSprint);
   });
 
-  it("excludes import-origin history but keeps ordinary user activity", async () => {
+  it("counts JIRA-synced (import-origin) changes inside the window, dated as JIRA dated them", async () => {
     const fx = await setupProject();
-    const imported = await makeIssue(fx, { title: "Imported", origin: "import" });
+    // Created in JIRA long ago, so its "created" row falls before the window.
+    const synced = await makeIssue(fx, { title: "Synced from JIRA", origin: "import", createdAt: new Date(Date.now() - 30 * DAY_MS) });
+    const movedAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
     await withAuthorizedTenant(ctxA, (tx) =>
-      recordHistoricalFieldChange(tx, {
-        issueId: imported,
-        actorId: userA,
-        field: "priority",
-        fromValue: "medium",
-        toValue: "highest",
-        createdAt: new Date(),
-      }),
+      recordHistoricalStatusChange(tx, { issueId: synced, actorId: userA, fromStatusId: fx.statusId("To Do"), toStatusId: fx.statusId("In Progress"), createdAt: movedAt }),
     );
-    const live = await makeIssue(fx, { title: "Live" });
-    await withAuthorizedTenant(ctxA, (tx) => moveIssue(tx, { issueId: live, toStatusId: fx.statusId("In Progress"), actorId: userA }));
+    await withAuthorizedTenant(ctxA, (tx) =>
+      recordHistoricalFieldChange(tx, { issueId: synced, actorId: userA, field: "priority", fromValue: "medium", toValue: "highest", createdAt: movedAt }),
+    );
+
+    const { byUser } = await digest(fx.sprintId, new Date(Date.now() - DAY_MS));
+    const items = itemsFor(byUser, userA, synced);
+    const status = items.find((i) => i.kind === "status");
+    expect(status?.toStatus).toMatchObject({ name: "In Progress" });
+    expect(status?.lastAt.getTime()).toBe(movedAt.getTime());
+    expect(items.find((i) => i.kind === "edited")?.fields).toEqual(["priority"]);
+    expect(items.some((i) => i.kind === "created")).toBe(false);
+  });
+
+  it("leaves out JIRA history dated before the window, so a fresh bulk import doesn't flood the standup", async () => {
+    const fx = await setupProject();
+    const old = new Date(Date.now() - 10 * DAY_MS);
+    const imported = await makeIssue(fx, { title: "Old import", origin: "import", createdAt: old });
+    await withAuthorizedTenant(ctxA, (tx) =>
+      recordHistoricalStatusChange(tx, { issueId: imported, actorId: userA, fromStatusId: fx.statusId("To Do"), toStatusId: fx.statusId("Done"), createdAt: old }),
+    );
 
     const { byUser } = await digest(fx.sprintId, new Date(Date.now() - DAY_MS));
     expect(itemsFor(byUser, userA, imported)).toHaveLength(0);
-    expect(itemsFor(byUser, userA, live).some((i) => i.kind === "status")).toBe(true);
   });
 
   it("returns an empty digest for a sprint with no issues", async () => {
