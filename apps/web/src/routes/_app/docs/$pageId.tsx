@@ -64,6 +64,7 @@ import { cn } from "@/lib/cn";
 import { NoAccessState } from "@/components/shared/NoAccessState";
 import { LiteEditor } from "@/components/shared/LiteEditor";
 import { RichTextView, normalizeToBlocks } from "@/components/shared/RichTextView";
+import { TranslatableContent, TranslationBar, useContentTranslation } from "@/components/shared/TranslatableContent";
 import { CommentComposer, EditedMarker } from "@/components/issues/CommentThread";
 import { uploadPageImage } from "@/lib/editor-image-upload";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
@@ -114,6 +115,9 @@ function DocPageBody({ data }: { data: PageData }) {
   const [fullWidth, setFullWidth] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [editor, setEditor] = useState<DocEditorHandle | null>(null);
+  // Reads the live editor when the user clicks Translate: the page is collaboratively edited, so the translation is a
+  // snapshot of that moment. Read-only: the translated view never writes into the document.
+  const translation = useContentTranslation({ content: () => editor?.document ?? [], title, sourceKey: data.page.id });
 
   useEffect(() => {
     try {
@@ -290,36 +294,48 @@ function DocPageBody({ data }: { data: PageData }) {
         onIconChange={saveIcon}
         onEnter={() => editor?.focus()}
       />
+      {translation.translatedTitle && <p className="-mt-1 mb-2 text-[17px] leading-snug text-text-3">{translation.translatedTitle}</p>}
 
-      <div className="mb-4 flex items-center gap-2 text-[13px] text-text-3" title={fullDateTime(createdAt, intlLocale)}>
-        {creator ? (
-          <>
-            <Avatar name={creator.name} size={18} />
-            <span>
-              {t("pageDetail.createdBy", { name: creator.name })} · {relativeTime(createdAt, intlLocale)}
-            </span>
-          </>
-        ) : (
-          <span>{t("pageDetail.createdAgo", { time: relativeTime(createdAt, intlLocale) })}</span>
-        )}
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-[13px] text-text-3">
+        <div className="flex items-center gap-2" title={fullDateTime(createdAt, intlLocale)}>
+          {creator ? (
+            <>
+              <Avatar name={creator.name} size={18} />
+              <span>
+                {t("pageDetail.createdBy", { name: creator.name })} · {relativeTime(createdAt, intlLocale)}
+              </span>
+            </>
+          ) : (
+            <span>{t("pageDetail.createdAgo", { time: relativeTime(createdAt, intlLocale) })}</span>
+          )}
+        </div>
+        <ClientOnly>
+          <TranslationBar tr={translation} className="ml-auto print:hidden" />
+        </ClientOnly>
       </div>
 
       {!data.canEdit && (
         <p className="mb-4 rounded-[6px] bg-surface-2 px-3 py-2 text-[13px] text-text-2">{t("pageDetail.readOnly")}</p>
       )}
 
-      <ClientOnly fallback={<div className="min-h-[40vh]" />}>
-        <DocEditor
-          pageId={data.page.id}
-          collabToken={data.collabToken}
-          collabWsUrl={data.collabWsUrl}
-          canEdit={data.canEdit}
-          userId={shell.user.id}
-          userName={shell.user.name}
-          historyButton={false}
-          onEditorReady={setEditor}
-        />
-      </ClientOnly>
+      {translation.translated && (
+        <RichTextView content={translation.translated.blocks} className="min-h-[40vh] pb-8 pt-1" />
+      )}
+      {/* Hidden, not unmounted, while a translation is shown: unmounting would drop the live collab session. */}
+      <div className={cn(translation.translated && "hidden")}>
+        <ClientOnly fallback={<div className="min-h-[40vh]" />}>
+          <DocEditor
+            pageId={data.page.id}
+            collabToken={data.collabToken}
+            collabWsUrl={data.collabWsUrl}
+            canEdit={data.canEdit}
+            userId={shell.user.id}
+            userName={shell.user.name}
+            historyButton={false}
+            onEditorReady={setEditor}
+          />
+        </ClientOnly>
+      </div>
 
       <SubPagesSection data={data} />
       <LinkedIssuesSection data={data} />
@@ -1173,7 +1189,7 @@ function CommentsSection({ data, intlLocale }: { data: PageData; intlLocale: str
                 ) : (
                   <>
                     <ClientOnly fallback={<p className="mt-0.5 whitespace-pre-wrap text-[14.5px] leading-relaxed text-text">{body?.text ?? ""}</p>}>
-                      <RichTextView content={c.bodyJson} className="mt-0.5 text-[14.5px] leading-relaxed text-text" />
+                      <TranslatableContent content={c.bodyJson} className="mt-0.5 text-[14.5px] leading-relaxed text-text" />
                     </ClientOnly>
                     {canEdit && (
                       <button
