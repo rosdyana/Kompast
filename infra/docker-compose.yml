@@ -44,7 +44,12 @@ services:
     # job payloads and sessions, so it still requires a password. The app
     # services get it through REDIS_URL (redis://:<password>@redis:6379, see
     # infra/.env.example and install.sh/demo.sh).
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    #
+    # --maxmemory caps Redis's data so it can never take over the host again (v0.18 and earlier
+    # kept every finished BullMQ job, which grew Redis to ~2.8 GB on a 4 GB VM and froze it).
+    # Normal use is ~15 MB. The policy must be noeviction: BullMQ breaks if Redis silently evicts
+    # its keys, so at the cap writes fail loudly in the worker logs instead.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
     environment:
       # redis-cli reads REDISCLI_AUTH, so the healthcheck can authenticate
       # without putting the password on its command line.
