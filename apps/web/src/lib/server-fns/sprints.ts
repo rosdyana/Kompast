@@ -140,13 +140,18 @@ export const removeIssueFromSprintFn = createServerFn({ method: "POST" })
     return { ok: true } as const;
   });
 
-const updateSprintSchema = z.object({ sprintId: z.string(), name: z.string().min(1) });
+const updateSprintSchema = z.object({
+  sprintId: z.string(),
+  name: z.string().min(1).optional(),
+  startAt: z.coerce.date().nullable().optional(),
+  endAt: z.coerce.date().nullable().optional(),
+});
 
 export const updateSprintFn = createServerFn({ method: "POST" })
   .validator(updateSprintSchema)
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
-    await withAuthorizedTenant(ctx, (tx) => updateSprint(tx, { sprintId: data.sprintId, name: data.name }));
+    await withAuthorizedTenant(ctx, (tx) => updateSprint(tx, data));
     return { ok: true } as const;
   });
 
