@@ -25,16 +25,23 @@ interface Translated {
  * next to it). Nothing runs until the user clicks; results are cached per
  * target language. The whole state resets when the content or title changes,
  * and a request that finishes after such a change is discarded.
+ *
+ * `content` can also be a function, for a live source such as a collaboratively
+ * edited docs page: it is read when the user clicks, so the translation is a
+ * snapshot of that moment. A live source is never served from the cache (the
+ * page may have changed since), and `sourceKey` (e.g. the page id) stands in
+ * for the content in the reset key.
  */
-export function useContentTranslation({ content, title }: { content: unknown; title?: string }) {
+export function useContentTranslation({ content, title, sourceKey }: { content: unknown | (() => unknown); title?: string; sourceKey?: string }) {
   const { t, i18n } = useTranslation("issue");
   const toast = useToast();
   const defaultTarget = localeOf(i18n.language);
 
-  const hasBody = normalizeToBlocks(content) !== undefined;
+  const live = typeof content === "function";
+  const hasBody = live || normalizeToBlocks(content) !== undefined;
   const hasTitle = !!title?.trim();
   const hasSource = hasBody || hasTitle;
-  const resetKey = `${JSON.stringify(content) ?? ""}\u0000${title ?? ""}`;
+  const resetKey = `${live ? `live:${sourceKey ?? ""}` : (JSON.stringify(content) ?? "")}\u0000${title ?? ""}`;
 
   type Store = { key: string; view: SupportedLocale | null; cache: Partial<Record<SupportedLocale, Translated>> };
   const [store, setStore] = useState<Store>({ key: resetKey, view: null, cache: {} });
@@ -49,7 +56,7 @@ export function useContentTranslation({ content, title }: { content: unknown; ti
 
   async function translate(target: SupportedLocale) {
     if (!hasSource) return;
-    const cached = current.cache[target];
+    const cached = live ? undefined : current.cache[target];
     if (cached) {
       setStore({ ...current, view: target });
       return;
@@ -58,8 +65,9 @@ export function useContentTranslation({ content, title }: { content: unknown; ti
     setBusy({ key, target });
     try {
       const language = LOCALE_LANGUAGE[target];
+      const body = live ? (content as () => unknown)() : content;
       const [blocks, translatedTitle] = await Promise.all([
-        hasBody ? translateContent(content, language) : Promise.resolve([] as Block[]),
+        hasBody ? translateContent(body, language) : Promise.resolve([] as Block[]),
         hasTitle ? translateText(title!.trim(), language) : Promise.resolve(null),
       ]);
       if (latestKey.current !== key) return;
