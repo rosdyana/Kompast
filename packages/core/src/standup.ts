@@ -34,8 +34,15 @@ export interface StandupIssue {
   statusCategory: StatusCategory;
 }
 
-/** Origins that must never surface in a person's standup: bulk imports and automation-driven edits aren't anyone's own work. */
-const EXCLUDED_HISTORY_ORIGINS = ["import", "automation"];
+/**
+ * Origins that must never surface in a person's standup: automation-driven edits aren't anyone's own work.
+ *
+ * "import" is deliberately NOT excluded. Every import-origin row (JIRA load and catch-up sync: created, changelog
+ * status/field changes, comments) carries JIRA's own timestamp and the mapped JIRA author, so it is real work, done in
+ * JIRA. A team that works in JIRA and syncs into Kompast would otherwise get an empty standup. A fresh bulk import does
+ * not flood it either: its rows are dated when they happened in JIRA, so only those inside the `since` window count.
+ */
+const EXCLUDED_HISTORY_ORIGINS = ["automation"];
 
 /**
  * issue_history fields that count as someone's own work in a standup. Anything
