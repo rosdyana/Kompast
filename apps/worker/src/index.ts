@@ -324,7 +324,38 @@ async function ensureScheduler(queue: Queue, id: string, everyMs: number) {
   for (const scheduler of await queue.getJobSchedulers()) {
     if (scheduler.key !== id) await queue.removeJobScheduler(scheduler.key);
   }
-  await queue.upsertJobScheduler(id, { every: everyMs }, { name: id, data: {} });
+  await queue.upsertJobScheduler(id, { every: everyMs }, { name: id, data: {}, opts: FINISHED_JOB_RETENTION });
+}
+
+/**
+ * How many finished poll jobs Redis keeps. BullMQ's default is to keep every completed and failed job forever, and
+ * these schedulers fire every 5–60s across seven queues (~85k jobs a day): the retained job hashes grew Redis to
+ * ~2.8 GB on a 4 GB host and starved the VM. A poll job's record carries nothing worth keeping (the real state lives
+ * in Postgres: the outbox, queue and migration rows), so completed ones go at once; a few recent failures stay for
+ * debugging, and their errors are logged anyway by the "failed" handlers below.
+ */
+const FINISHED_JOB_RETENTION = {
+  removeOnComplete: true,
+  removeOnFail: { count: 100, age: 7 * 24 * 3600 },
+} as const;
+
+/**
+ * Deletes the finished jobs an older worker left behind (before FINISHED_JOB_RETENTION existed). Runs in batches so
+ * no single Lua call blocks Redis for long on a backlog of millions; a no-op once the backlog is gone.
+ */
+async function purgeFinishedJobs(queue: Queue) {
+  const BATCH = 1000;
+  let removed = 0;
+  for (const type of ["completed", "failed"] as const) {
+    // Failed jobs younger than a day are kept, like the retention above keeps recent ones.
+    const grace = type === "failed" ? 24 * 3600_000 : 0;
+    for (;;) {
+      const ids = await queue.clean(grace, BATCH, type);
+      removed += ids.length;
+      if (ids.length < BATCH) break;
+    }
+  }
+  if (removed > 0) console.log(`[worker] purged ${removed} finished jobs from queue ${queue.name}`);
 }
 
 async function main() {
@@ -336,6 +367,13 @@ async function main() {
   await ensureScheduler(jiraMigrationQueue, "process-jira-migrations", 5_000);
   await ensureScheduler(notionMigrationQueue, "process-notion-migrations", 5_000);
   // Log the host only: REDIS_URL can carry a password.
+  for (const queue of [mailQueue, reindexQueue, workflowEventQueue, workflowStepQueue, workflowScheduleQueue, jiraMigrationQueue, notionMigrationQueue]) {
+    try {
+      await purgeFinishedJobs(queue);
+    } catch (err) {
+      console.error(`[worker] could not purge finished jobs from queue ${queue.name}:`, err);
+    }
+  }
   const redisHost = new URL(env.REDIS_URL);
   console.log(`[worker] started, connected to redis at ${redisHost.protocol}//${redisHost.host}`);
 }
