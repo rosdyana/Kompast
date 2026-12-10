@@ -87,7 +87,14 @@ jobs:
           cp infra/.env.example dist/env.example
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
 
+      # Renders the English release notes from apps/web/src/changelog/releases.json
+      # (committed by `pnpm release`). Plain Node, no install needed. An unknown tag
+      # yields an empty file, which gh accepts.
+      - name: Render release notes
+        run: node scripts/changelog-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+
+      # --notes-file puts the curated notes above the generated PR list.
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file release-notes.md --generate-notes --verify-tag

@@ -130,5 +130,20 @@
   "lockedTeamHint": "Anda bukan anggota tim ini. Minta akses ke {{names}}.",
   "lockedTeamNoAdmin": "Anda bukan anggota tim ini.",
   "assignToTeam": "Pindahkan ke tim",
-  "assignedToTeam": "Dipindahkan ke {{team}}"
+  "assignedToTeam": "Dipindahkan ke {{team}}",
+  "releaseNotes": "Catatan rilis",
+  "releaseNotesOpen": "Catatan rilis untuk versi {{version}}",
+  "releaseNotesVersions": "Versi",
+  "releaseNotesCurrent": "Saat ini",
+  "releasedOn": "Dirilis {{date}}",
+  "versionLabel": "Versi {{version}}",
+  "newReleaseDot": "Rilis baru",
+  "changelogKind": {
+    "new": "Baru",
+    "improved": "Ditingkatkan",
+    "fixed": "Diperbaiki"
+  },
+  "maintenanceUpdates_one": "{{count}} pembaruan dependensi atau pemeliharaan",
+  "maintenanceUpdates_other": "{{count}} pembaruan dependensi atau pemeliharaan",
+  "releaseNotesEmpty": "Belum ada catatan rilis."
 }

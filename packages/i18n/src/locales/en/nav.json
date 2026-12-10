@@ -131,5 +131,20 @@
   "lockedTeamHint": "You're not in this team. Ask {{names}} for access.",
   "lockedTeamNoAdmin": "You're not in this team.",
   "assignToTeam": "Assign to team",
-  "assignedToTeam": "Moved to {{team}}"
+  "assignedToTeam": "Moved to {{team}}",
+  "releaseNotes": "Release notes",
+  "releaseNotesOpen": "Release notes for version {{version}}",
+  "releaseNotesVersions": "Versions",
+  "releaseNotesCurrent": "Current",
+  "releasedOn": "Released {{date}}",
+  "versionLabel": "Version {{version}}",
+  "newReleaseDot": "New release",
+  "changelogKind": {
+    "new": "New",
+    "improved": "Improved",
+    "fixed": "Fixed"
+  },
+  "maintenanceUpdates_one": "{{count}} dependency or maintenance update",
+  "maintenanceUpdates_other": "{{count}} dependency and maintenance updates",
+  "releaseNotesEmpty": "No release notes yet."
 }

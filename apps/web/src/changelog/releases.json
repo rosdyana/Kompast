@@ -1,0 +1,830 @@
+[
+  {
+    "version": "0.20.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Translate a docs page and its comments into another language.",
+          "id": "Terjemahkan halaman dokumen beserta komentarnya ke bahasa lain.",
+          "zh-Hant": "將文件頁面及其留言翻譯成其他語言。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Standup now counts activity synced from JIRA.",
+          "id": "Standup kini menghitung aktivitas yang disinkronkan dari JIRA.",
+          "zh-Hant": "站會現在會計入從 JIRA 同步的活動。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Redis memory is capped at 256 MB so the server can't run out of memory.",
+          "id": "Memori Redis dibatasi 256 MB agar server tidak kehabisan memori.",
+          "zh-Hant": "Redis 記憶體上限設為 256 MB，避免伺服器記憶體耗盡。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.19.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now change a sprint's start and end dates after the sprint has already started.",
+          "id": "Kini Anda dapat mengubah tanggal mulai dan selesai sprint meskipun sprint sudah berjalan.",
+          "zh-Hant": "現在即使衝刺已經開始，仍可修改衝刺的開始與結束日期。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "An unnecessary scrollbar no longer appears under the tab bar.",
+          "id": "Bilah gulir yang tidak perlu tidak lagi muncul di bawah bilah tab.",
+          "zh-Hant": "分頁列下方不會再出現多餘的捲軸。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For admins: the background worker no longer lets Redis memory grow over time by keeping a record of every finished job.",
+          "id": "Untuk admin: worker latar belakang tidak lagi membuat memori Redis terus membengkak karena menyimpan catatan setiap tugas yang sudah selesai.",
+          "zh-Hant": "給管理員：背景工作程序不再保留每個已完成工作的紀錄，Redis 記憶體用量不會再隨時間持續增加。"
+        }
+      }
+    ],
+    "maintenance": 2
+  },
+  {
+    "version": "0.18.0",
+    "date": "2026-12-04",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now sort the backlog and sprint lists by key, title or status, and Kompast remembers your choice for each project.",
+          "id": "Kini Anda dapat mengurutkan daftar backlog dan sprint berdasarkan kunci, judul, atau status, dan Kompast akan mengingat pilihan Anda untuk setiap proyek.",
+          "zh-Hant": "現在可以依編號、標題或狀態排序待辦清單與衝刺清單，Kompast 會為每個專案記住你的選擇。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "On touch screens, you can now press and hold a card or row to drag it, while a quick swipe still scrolls the page.",
+          "id": "Di layar sentuh, kini Anda dapat menekan dan menahan kartu atau baris untuk menyeretnya, sementara usapan cepat tetap menggulir halaman.",
+          "zh-Hant": "在觸控螢幕上，現在只要長按卡片或列即可拖曳，快速滑動則仍會捲動頁面。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Buttons, icons, checkboxes and color swatches are much easier to read in dark mode.",
+          "id": "Tombol, ikon, kotak centang, dan contoh warna kini jauh lebih mudah dibaca dalam mode gelap.",
+          "zh-Hant": "深色模式下的按鈕、圖示、核取方塊與色票現在清楚易讀許多。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Status labels have stronger contrast and text fields have a more visible border, making them easier to read.",
+          "id": "Label status kini lebih kontras dan kolom teks memiliki garis tepi yang lebih jelas, sehingga lebih mudah dibaca.",
+          "zh-Hant": "狀態標籤的對比更明顯，文字欄位的外框也更清楚，閱讀起來更輕鬆。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Menus, tabs and editors work better with the keyboard and screen readers, including a new \"Skip to content\" link.",
+          "id": "Menu, tab, dan editor kini lebih nyaman digunakan dengan keyboard dan pembaca layar, termasuk tautan baru \"Lewati ke konten\".",
+          "zh-Hant": "選單、分頁與編輯器現在更適合搭配鍵盤和螢幕閱讀器使用，並新增「跳至內容」連結。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now reorder table rows using only the keyboard.",
+          "id": "Kini Anda dapat mengubah urutan baris tabel hanya dengan keyboard.",
+          "zh-Hant": "現在只用鍵盤就能調整表格列的順序。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Long comment threads now load and scroll faster.",
+          "id": "Utas komentar yang panjang kini dimuat dan digulir lebih cepat.",
+          "zh-Hant": "冗長的留言串現在載入與捲動都更快。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Headings look more consistent, docs-tree buttons are easier to tap, and pulsing animations respect your reduced-motion setting.",
+          "id": "Judul kini tampil lebih seragam, tombol pada pohon dokumen lebih mudah diketuk, dan animasi berdenyut mengikuti pengaturan pengurangan gerakan Anda.",
+          "zh-Hant": "標題樣式更一致，文件樹按鈕更容易點按，閃爍動畫也會遵循你的「減少動態效果」設定。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.17.0",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Select text in a doc and click Ask AI to fix grammar, rewrite, shorten or lengthen, change the tone, translate, or follow your own instruction, with a preview before anything is replaced.",
+          "id": "Pilih teks di dokumen lalu klik Ask AI untuk memperbaiki tata bahasa, menulis ulang, meringkas atau memperpanjang, mengubah gaya bahasa, menerjemahkan, atau menjalankan instruksi Anda sendiri, dengan pratinjau sebelum teks diganti.",
+          "zh-Hant": "在文件中選取文字後點選 Ask AI，即可修正文法、改寫、縮短或擴寫、調整語氣、翻譯，或依您自訂的指示處理，替換前會先顯示預覽。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now select several issues in Sprint Hub or the table view and set their epic all at once.",
+          "id": "Kini Anda dapat memilih beberapa issue di Sprint Hub atau tampilan tabel dan menetapkan epic-nya sekaligus.",
+          "zh-Hant": "現在可以在 Sprint Hub 或表格檢視中勾選多個議題，一次設定它們的 Epic。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Issues can now be sorted by title or by assignee.",
+          "id": "Issue kini dapat diurutkan berdasarkan judul atau penanggung jawab.",
+          "zh-Hant": "議題現在可以依標題或負責人排序。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "The backlog now shows only open issues, while finished issues remain visible on the board and table views.",
+          "id": "Backlog kini hanya menampilkan issue yang masih terbuka, sedangkan issue yang sudah selesai tetap terlihat di tampilan papan dan tabel.",
+          "zh-Hant": "待辦清單現在只顯示未完成的議題，已完成的議題仍會出現在看板與表格檢視中。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Issue type icons are clearer, so a Task no longer looks like a finished item and Features have their own icon.",
+          "id": "Ikon jenis issue kini lebih jelas, sehingga Task tidak lagi terlihat seperti sudah selesai dan Feature memiliki ikon sendiri.",
+          "zh-Hant": "議題類型圖示更清楚了，Task 不再看起來像已完成，Feature 也有了專屬圖示。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "For admins: this update needs no database migration, so just pull the new images and restart, and Ask AI uses the AI provider already set in Settings.",
+          "id": "Untuk admin: pembaruan ini tidak memerlukan migrasi database, cukup tarik image baru lalu mulai ulang, dan Ask AI memakai penyedia AI yang sudah diatur di Pengaturan.",
+          "zh-Hant": "給管理員：此版本不需要資料庫遷移，只要拉取新映像檔並重新啟動即可，Ask AI 會使用設定中已配置的 AI 服務。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.16.0",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now edit your own comments on issues and docs, and anyone can click \"(edited)\" to see every earlier version of the comment.",
+          "id": "Kini Anda dapat mengedit komentar Anda sendiri di issue dan dokumen, dan siapa pun dapat mengeklik \"(diedit)\" untuk melihat semua versi sebelumnya dari komentar tersebut.",
+          "zh-Hant": "現在您可以編輯自己在議題和文件中留下的留言，任何人都能點選「（已編輯）」查看該留言先前的所有版本。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "In the Sprint Hub you can sort the table by status and drag statuses into your own preferred order, which is remembered for each board.",
+          "id": "Di Sprint Hub, Anda dapat mengurutkan tabel berdasarkan status dan menyeret status ke urutan pilihan Anda sendiri, yang akan diingat untuk setiap board.",
+          "zh-Hant": "在 Sprint Hub 中，您可以依狀態排序表格，並拖曳狀態調整成自己習慣的順序，每個看板都會記住您的設定。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "A new \"Include next sprint\" option in the Sprint Hub adds the next planned sprint's items to the table, grouped by their status.",
+          "id": "Opsi baru \"Sertakan sprint berikutnya\" di Sprint Hub menambahkan item dari sprint terencana berikutnya ke tabel, dikelompokkan menurut statusnya.",
+          "zh-Hant": "Sprint Hub 新增「包含下一個衝刺」選項，可將下一個已規劃衝刺的項目加入表格，並依狀態分組顯示。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now paste or drag and drop images straight into docs, doc comments, issue descriptions and issue comments.",
+          "id": "Kini Anda dapat menempelkan atau menyeret gambar langsung ke dalam dokumen, komentar dokumen, deskripsi issue, dan komentar issue.",
+          "zh-Hant": "現在您可以直接將圖片貼上或拖放到文件、文件留言、議題描述及議題留言中。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can export a doc as a PDF from the page's ⋯ menu, with diagrams and images printed just as they appear on screen.",
+          "id": "Anda dapat mengekspor dokumen sebagai PDF melalui menu ⋯ di halaman, dengan diagram dan gambar tercetak persis seperti yang terlihat di layar.",
+          "zh-Hant": "您可以從頁面的 ⋯ 選單將文件匯出為 PDF，圖表與圖片會照螢幕上的樣子印出。"
+        }
+      }
+    ],
+    "maintenance": 1
+  },
+  {
+    "version": "0.15.0",
+    "date": "2026-11-29",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Issue pages now show linked work items, so you can see, add and remove links such as \"blocks\", \"is blocked by\", \"relates to\", \"duplicates\" and \"clones\".",
+          "id": "Halaman isu kini menampilkan item kerja yang terhubung, jadi Anda bisa melihat, menambah, dan menghapus tautan seperti \"memblokir\", \"diblokir oleh\", \"berkaitan dengan\", \"duplikat dari\", dan \"klon dari\".",
+          "zh-Hant": "議題頁面現在會顯示關聯的工作項目，你可以查看、新增或移除「阻擋」、「被阻擋」、「相關」、「重複」和「複製」等連結。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "New share links are now visible only to people who sign in, and making a link public requires you to confirm it first.",
+          "id": "Tautan berbagi baru kini hanya bisa dibuka oleh orang yang sudah masuk, dan Anda perlu mengonfirmasi terlebih dahulu sebelum menjadikan tautan publik.",
+          "zh-Hant": "新建立的分享連結預設僅限登入者查看，若要改為公開連結，需要先經過你的確認。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "When adding an issue directly on the board or backlog, you can now pick its type, with Task selected by default.",
+          "id": "Saat menambahkan isu langsung dari papan atau backlog, kini Anda bisa memilih jenisnya, dengan Task sebagai pilihan bawaan.",
+          "zh-Hant": "在看板或待辦清單中直接新增議題時，現在可以選擇議題類型，預設為「任務」。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "When the board is grouped by assignee, each person's row now shows how many cards are in every status column.",
+          "id": "Saat papan dikelompokkan berdasarkan penanggung jawab, setiap baris kini menampilkan jumlah kartu di setiap kolom status.",
+          "zh-Hant": "看板依負責人分組時，每一列現在都會顯示各狀態欄位中的卡片數量。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Links between issues that were imported from JIRA now appear on the issue page.",
+          "id": "Tautan antarisu yang diimpor dari JIRA kini muncul di halaman isu.",
+          "zh-Hant": "從 JIRA 匯入的議題之間的連結，現在會正確顯示在議題頁面上。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "AI assistants connected to Kompast can now remove links between issues, not just create them.",
+          "id": "Asisten AI yang terhubung ke Kompast kini bisa menghapus tautan antarisu, tidak hanya membuatnya.",
+          "zh-Hant": "連接到 Kompast 的 AI 助理現在除了建立議題連結，也能移除連結。"
+        }
+      }
+    ],
+    "maintenance": 5
+  },
+  {
+    "version": "0.14.0",
+    "date": "2026-11-26",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "In a doc, type @ to mention an issue by its key or title, or paste a Kompast issue link, and it appears as an issue chip (readers who can't see that issue just see a plain link).",
+          "id": "Di dalam dokumen, ketik @ untuk menyebut issue berdasarkan kunci atau judulnya, atau tempel tautan issue Kompast, dan issue itu akan tampil sebagai chip (pembaca yang tidak punya akses ke issue tersebut hanya melihat tautan biasa).",
+          "zh-Hant": "在文件中輸入 @ 即可依代號或標題提及議題，貼上 Kompast 議題連結也會自動變成議題標籤（無權查看該議題的讀者只會看到一般連結）。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now copy an issue's link straight from board cards, table rows, backlog rows and board views embedded in docs.",
+          "id": "Kini Anda bisa menyalin tautan issue langsung dari kartu papan, baris tabel, baris backlog, dan tampilan papan yang disematkan di dokumen.",
+          "zh-Hant": "現在可以直接從看板卡片、表格列、待辦清單列，以及嵌入文件中的看板檢視複製議題連結。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "The daily standup now shows every sprint issue's key and title, including issues whose status isn't on any board column, instead of a raw ID.",
+          "id": "Standup harian kini menampilkan kunci dan judul setiap issue sprint, termasuk issue yang statusnya tidak ada di kolom papan mana pun, bukan lagi ID mentah.",
+          "zh-Hant": "每日站會現在會顯示每個衝刺議題的代號與標題，包括狀態不在任何看板欄位中的議題，不再只顯示原始 ID。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "The daily standup (and its MCP digest, which now also lists your in-progress issues) counts only real work changes with readable field names, shows logged time on its own line, and skips status changes that ended where they started.",
+          "id": "Standup harian (beserta ringkasan MCP-nya, yang kini juga mencantumkan issue Anda yang sedang dikerjakan) hanya menghitung perubahan kerja yang nyata dengan nama kolom yang mudah dibaca, menampilkan waktu yang dicatat di baris tersendiri, dan mengabaikan perubahan status yang kembali ke posisi awal.",
+          "zh-Hant": "每日站會（以及其 MCP 摘要，現在也會列出您進行中的議題）只計入實際的工作變更並以易讀的欄位名稱顯示，記錄的工時另列一行，且不再列出繞一圈又回到原狀態的變更。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "The Members tab now shows when each person was last active instead of an outdated last login, so people who are still signed in no longer look inactive.",
+          "id": "Tab Anggota kini menampilkan kapan setiap orang terakhir aktif, bukan waktu login terakhir yang sudah usang, sehingga orang yang masih masuk tidak lagi terlihat tidak aktif.",
+          "zh-Hant": "成員分頁現在顯示每位成員的最後活動時間，而非過時的最後登入時間，仍在登入狀態的人不會再看起來像是閒置。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Settings → Embedding now lists tasks waiting to retry with their last error, offers a Retry now button, and warns you when the background worker seems to have stopped.",
+          "id": "Pengaturan → Embedding kini menampilkan tugas yang menunggu dicoba ulang beserta error terakhirnya, menyediakan tombol Coba ulang sekarang, dan memberi peringatan bila proses latar belakang tampaknya berhenti.",
+          "zh-Hant": "設定 → 嵌入現在會列出等待重試的工作及其最近的錯誤，提供「立即重試」按鈕，並在背景處理程序疑似停止時發出警告。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "JIRA auto-sync can now run on a custom schedule of any whole number of hours from 1 to 168.",
+          "id": "Sinkronisasi otomatis JIRA kini dapat diatur dengan jadwal khusus, berapa pun jam bulat dari 1 hingga 168.",
+          "zh-Hant": "JIRA 自動同步現在可自訂間隔，設定 1 到 168 之間的任意整數小時。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Import history, JIRA migration runs and Notion migrations now load page by page, so long lists stay quick to browse.",
+          "id": "Riwayat impor, proses migrasi JIRA, dan migrasi Notion kini dimuat per halaman sehingga daftar yang panjang tetap cepat dijelajahi.",
+          "zh-Hant": "匯入紀錄、JIRA 遷移執行紀錄與 Notion 遷移現在改為分頁載入，即使清單很長也能快速瀏覽。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.13.0",
+    "date": "2026-11-19",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now delete a sprint that hasn't started yet from the sprint menu, choosing whether its issues go back to the backlog or get archived, and its Minutes and Retro docs move to Trash.",
+          "id": "Sprint yang belum dimulai kini bisa dihapus dari menu sprint; Anda bisa memilih apakah isunya dikembalikan ke backlog atau diarsipkan, dan dokumen Minutes serta Retro-nya dipindahkan ke Tempat Sampah.",
+          "zh-Hant": "尚未開始的衝刺現在可以從衝刺選單中刪除，您可以選擇將其中的議題移回待辦清單或封存，相關的會議紀錄與回顧文件則會移至垃圾桶。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now rename or delete your Ask Kompast conversations from the ⋯ menu in the chat list.",
+          "id": "Kini Anda bisa mengganti nama atau menghapus percakapan Ask Kompast melalui menu ⋯ di daftar obrolan.",
+          "zh-Hant": "現在可以透過對話清單中的 ⋯ 選單，重新命名或刪除您的 Ask Kompast 對話。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Ask Kompast answers are now neatly formatted with lists, tables, code blocks, headings and links.",
+          "id": "Jawaban Ask Kompast kini tampil lebih rapi dengan daftar, tabel, blok kode, judul, dan tautan.",
+          "zh-Hant": "Ask Kompast 的回答現在會以清單、表格、程式碼區塊、標題和連結整齊呈現。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Clicking a source in Ask Kompast now opens it in a side panel so you can keep chatting, with a ↗ button to open the full issue or page.",
+          "id": "Mengklik sumber di Ask Kompast kini membukanya di panel samping sehingga Anda tetap bisa melanjutkan obrolan, dengan tombol ↗ untuk membuka isu atau halaman lengkapnya.",
+          "zh-Hant": "在 Ask Kompast 中點選來源時，現在會在側邊面板開啟，讓您不必離開對話；也可以按 ↗ 按鈕開啟完整的議題或頁面。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "For admins: this update needs no database migration — just pull the new images and restart.",
+          "id": "Untuk admin: pembaruan ini tidak memerlukan migrasi database — cukup tarik image terbaru lalu mulai ulang.",
+          "zh-Hant": "給管理員：此次更新不需要資料庫遷移，只要拉取新的映像檔並重新啟動即可。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.12.0",
+    "date": "2026-11-19",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now translate an issue's title, description and comments into English, Indonesian or Traditional Chinese with one click, switch back to the original at any time, and translate your own comment draft before posting it.",
+          "id": "Kini Anda dapat menerjemahkan judul, deskripsi, dan komentar issue ke bahasa Inggris, Indonesia, atau Mandarin Tradisional dengan satu klik, kembali ke teks asli kapan saja, dan menerjemahkan draf komentar Anda sebelum mengirimnya.",
+          "zh-Hant": "現在只要按一下，就能將議題的標題、描述和留言翻譯成英文、印尼文或繁體中文，隨時切換回原文，也能在送出前先翻譯自己的留言草稿。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "The AI assistant can now suggest changes that you review first and apply only if you agree.",
+          "id": "Asisten AI kini dapat mengusulkan perubahan yang Anda tinjau terlebih dahulu dan hanya diterapkan jika Anda setuju.",
+          "zh-Hant": "AI 助理現在可以提出修改建議，由您先檢視，同意後才會套用。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Cards that have been sitting in the same column for too long are now highlighted on the board so stalled work is easy to spot.",
+          "id": "Kartu yang terlalu lama berada di kolom yang sama kini disorot di papan, sehingga pekerjaan yang macet mudah terlihat.",
+          "zh-Hant": "在同一欄停留太久的卡片現在會在看板上醒目標示，讓停滯的工作一眼就能看出來。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Docs can now show diagrams such as flowcharts, which you add by typing /diagram.",
+          "id": "Dokumen kini dapat menampilkan diagram seperti diagram alur, yang bisa Anda tambahkan dengan mengetik /diagram.",
+          "zh-Hant": "文件現在可以顯示流程圖等圖表，只要輸入 /diagram 即可加入。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "The \"Assigned to me\" list on the Home page now shows all of your issues across pages of 10 instead of stopping at the first 25.",
+          "id": "Daftar \"Ditugaskan ke saya\" di halaman Beranda kini menampilkan semua issue Anda dalam halaman berisi 10 item, tidak lagi berhenti di 25 issue pertama.",
+          "zh-Hant": "首頁的「指派給我」清單現在會以每頁 10 筆分頁顯示您所有的議題，不再只列出前 25 筆。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "You can now choose which board columns appear in the daily standup.",
+          "id": "Kini Anda dapat memilih kolom papan mana saja yang tampil di daily standup.",
+          "zh-Hant": "現在可以自行選擇每日站會要顯示哪些看板欄位。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "The AI menu in docs can now translate text into Traditional Chinese.",
+          "id": "Menu AI di dokumen kini dapat menerjemahkan teks ke bahasa Mandarin Tradisional.",
+          "zh-Hant": "文件中的 AI 選單現在可以將文字翻譯成繁體中文。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Admins can recover from a wrong Microsoft Entra sign-in setup by running the kompast sso-reset command, without editing the database.",
+          "id": "Admin kini dapat memulihkan pengaturan login Microsoft Entra yang salah dengan menjalankan perintah kompast sso-reset, tanpa perlu mengubah database.",
+          "zh-Hant": "管理員現在只要執行 kompast sso-reset 指令，就能修復設定錯誤的 Microsoft Entra 登入，不必直接修改資料庫。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.11.0",
+    "date": "2026-11-19",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Sprint boards now include a daily standup view, so the team can review what everyone worked on without leaving the board.",
+          "id": "Papan sprint kini dilengkapi tampilan daily standup, sehingga tim bisa meninjau pekerjaan setiap orang tanpa meninggalkan papan.",
+          "zh-Hant": "衝刺看板新增每日站立會議檢視，團隊不必離開看板就能查看每個人的工作進度。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Docs pages now show who created them.",
+          "id": "Halaman dokumen kini menampilkan siapa yang membuatnya.",
+          "zh-Hant": "文件頁面現在會顯示建立者。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "The sidebar footer now shows which version of Kompast you are using.",
+          "id": "Bagian bawah sidebar kini menampilkan versi Kompast yang sedang Anda gunakan.",
+          "zh-Hant": "側邊欄底部現在會顯示您目前使用的 Kompast 版本。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.10.0",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Each column on a board now scrolls on its own within its lane, and a soft fade at the edges shows when more cards are above or below.",
+          "id": "Setiap kolom di papan kini bisa digulir sendiri di dalam jalurnya, dan efek pudar di tepinya menandakan masih ada kartu lain di atas atau di bawah.",
+          "zh-Hant": "看板上的每一欄現在可以在各自的泳道內獨立捲動，邊緣的淡出效果會提示上方或下方還有更多卡片。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "The empty gap that sometimes appeared at the bottom of boards is gone.",
+          "id": "Celah kosong yang kadang muncul di bagian bawah papan sudah tidak ada lagi.",
+          "zh-Hant": "看板底部有時會出現的空白間隙已經修正。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For self-hosting admins: the server images now include the latest security patches, both for the component that connects AI tools and for the underlying system packages.",
+          "id": "Untuk admin yang meng-host sendiri: image server kini sudah menyertakan patch keamanan terbaru, baik untuk komponen penghubung alat AI maupun paket sistem di dalamnya.",
+          "zh-Hant": "給自行架設的管理員：伺服器映像檔現已納入最新的安全性修補，涵蓋連接 AI 工具的元件以及底層系統套件。"
+        }
+      }
+    ],
+    "maintenance": 3
+  },
+  {
+    "version": "0.9.0",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now select several cards on a board with Shift, Cmd or Ctrl-click (or the checkbox that appears on hover) and move them all at once using \"Move to\" or by dragging any selected card.",
+          "id": "Kini Anda bisa memilih beberapa kartu di papan dengan Shift, Cmd, atau Ctrl-klik (atau kotak centang yang muncul saat kursor diarahkan) lalu memindahkan semuanya sekaligus lewat \"Pindahkan ke\" atau dengan menyeret salah satu kartu yang dipilih.",
+          "zh-Hant": "現在可以在看板上用 Shift、Cmd 或 Ctrl 點選（或滑鼠移上時出現的核取方塊）一次選取多張卡片，再透過「移至」或拖曳任一張已選卡片，將它們一起移動。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Boards now fill the screen and each column scrolls on its own, so a long column no longer pushes the whole page down.",
+          "id": "Papan kini memenuhi layar dan setiap kolom bisa digulir sendiri, sehingga kolom yang panjang tidak lagi mendorong seluruh halaman ke bawah.",
+          "zh-Hant": "看板現在會填滿整個畫面，每個欄位都能獨立捲動，較長的欄位不會再把整個頁面往下推。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Attachments now copy correctly when migrating from JIRA Cloud; if an earlier migration reported failed files, re-run it from the wizard after upgrading to retry them.",
+          "id": "Lampiran kini tersalin dengan benar saat migrasi dari JIRA Cloud; jika migrasi sebelumnya melaporkan file yang gagal, jalankan ulang migrasi dari wizard setelah pembaruan untuk mencobanya kembali.",
+          "zh-Hant": "從 JIRA Cloud 移轉時，附件現在可以正確複製；若先前的移轉回報有檔案失敗，請在升級後從精靈重新執行移轉，即可重試這些檔案。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.8.0",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "In a doc, type @ to tag a person or a page, and tagged people get a notification as long as they can open that page.",
+          "id": "Di dalam dokumen, ketik @ untuk menandai seseorang atau sebuah halaman, dan orang yang ditandai akan menerima notifikasi selama mereka bisa membuka halaman tersebut.",
+          "zh-Hant": "在文件中輸入 @ 即可標記某位成員或某個頁面，被標記的人只要有權限開啟該頁面，就會收到通知。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Doc comments now use the full editor, so you can mention people and issues and add emoji.",
+          "id": "Komentar di dokumen kini memakai editor lengkap, sehingga Anda bisa menyebut orang dan issue serta menambahkan emoji.",
+          "zh-Hant": "文件留言現在改用完整的編輯器，可以提及成員與議題，也能加入表情符號。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Settings → Members now shows when each member last signed in, with \"Never\" shown for anyone who hasn't signed in since the upgrade.",
+          "id": "Pengaturan → Anggota kini menampilkan kapan setiap anggota terakhir masuk, dan menampilkan \"Belum pernah\" bagi yang belum masuk lagi sejak pembaruan.",
+          "zh-Hant": "「設定 → 成員」現在會顯示每位成員上次登入的時間，升級後尚未再登入的成員則會顯示「從未」。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For admins: the text-embedding-3-large model now works for search indexing, and if it was failing before, press Test connection and then Re-index everything under Settings → Embedding after upgrading.",
+          "id": "Untuk admin: model text-embedding-3-large kini bisa dipakai untuk pengindeksan pencarian, dan jika sebelumnya gagal, tekan Test connection lalu Re-index everything di Pengaturan → Embedding setelah pembaruan.",
+          "zh-Hant": "給管理員：text-embedding-3-large 模型現在可以正常用於搜尋索引；若先前發生失敗，升級後請到「設定 → Embedding」按下 Test connection，再按 Re-index everything。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "For admins: when search indexing fails, Kompast now shows the actual database error so the cause is easier to find.",
+          "id": "Untuk admin: saat pengindeksan pencarian gagal, Kompast kini menampilkan pesan galat database yang sebenarnya sehingga penyebabnya lebih mudah ditemukan.",
+          "zh-Hant": "給管理員：搜尋索引失敗時，Kompast 現在會顯示實際的資料庫錯誤訊息，更容易找出問題原因。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.7.1",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For admins: upgrading Kompast now deletes old release images from the server and reports how much disk space it freed, while keeping the previous release so you can still roll back without downloading it again.",
+          "id": "Untuk admin: upgrade Kompast kini menghapus image rilis lama dari server dan melaporkan berapa banyak ruang disk yang dikosongkan, tetapi tetap menyimpan rilis sebelumnya agar Anda masih bisa rollback tanpa mengunduh ulang.",
+          "zh-Hant": "給管理員：升級 Kompast 時現在會刪除伺服器上舊版本的映像檔，並回報釋出了多少磁碟空間，同時保留上一版，讓您不必重新下載就能回復。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For admins: the cleanup command now actually frees disk space by removing old Kompast release images, and it never touches your data, the database, Redis or images still in use.",
+          "id": "Untuk admin: perintah cleanup kini benar-benar mengosongkan ruang disk dengan menghapus image rilis Kompast lama, tanpa menyentuh data Anda, database, Redis, atau image yang masih dipakai.",
+          "zh-Hant": "給管理員：清理指令現在會移除舊版 Kompast 映像檔，真正釋出磁碟空間，且完全不會動到您的資料、資料庫、Redis 或仍在使用中的映像檔。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "You can now react to issue comments with any emoji, using a quick row or a searchable picker, and the comment's author gets a notification.",
+          "id": "Sekarang Anda bisa memberi reaksi emoji apa pun pada komentar isu, lewat deretan pilihan cepat atau pemilih yang bisa dicari, dan penulis komentar akan menerima notifikasi.",
+          "zh-Hant": "現在可以用任何表情符號回應議題留言，可從快速列或可搜尋的選擇器挑選，留言作者也會收到通知。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Issue descriptions, comments, replies and the Create issue form now have an emoji button, and typing a colon suggests emoji as you write.",
+          "id": "Deskripsi isu, komentar, balasan, dan formulir Buat isu kini memiliki tombol emoji, dan mengetik titik dua akan memunculkan saran emoji saat Anda menulis.",
+          "zh-Hant": "議題描述、留言、回覆和「建立議題」表單現在都有表情符號按鈕，輸入冒號時也會即時建議表情符號。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "AI features using Claude on Azure AI Foundry work again instead of failing with an authorization error.",
+          "id": "Fitur AI yang memakai Claude di Azure AI Foundry kini berfungsi kembali dan tidak lagi gagal karena galat otorisasi.",
+          "zh-Hant": "使用 Azure AI Foundry 上 Claude 的 AI 功能已恢復正常，不會再出現授權錯誤。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "For admins, the Test connection button in the AI and Embedding settings now shows the provider's exact error along with hints on how to fix it.",
+          "id": "Bagi admin, tombol Uji koneksi di pengaturan AI dan Embedding kini menampilkan pesan galat persis dari penyedia beserta petunjuk cara memperbaikinya.",
+          "zh-Hant": "管理員在 AI 與 Embedding 設定中按下「測試連線」時，現在會看到服務供應商回傳的確切錯誤，並附上修正提示。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Admins can see a new embeddings status panel showing how many items are indexed, what is waiting in the queue, recent failures, and a button to retry them.",
+          "id": "Admin kini dapat melihat panel status embedding baru yang menampilkan jumlah item terindeks, antrean yang menunggu, kegagalan terbaru, serta tombol untuk mencobanya lagi.",
+          "zh-Hant": "管理員可查看新的 Embedding 狀態面板，了解已建立索引的項目數、佇列中的待處理項目、近期失敗紀錄，並可一鍵重試。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Page-not-found, server error and offline pages have a new, consistent look, and server errors show a reference ID you can share with your admin instead of technical error text.",
+          "id": "Halaman tidak ditemukan, galat server, dan luring kini tampil seragam dengan desain baru, dan galat server menampilkan ID referensi yang bisa Anda berikan ke admin, bukan teks galat teknis.",
+          "zh-Hant": "找不到頁面、伺服器錯誤與離線頁面換上一致的新外觀，伺服器錯誤時會顯示可提供給管理員的參考編號，而不是技術性錯誤訊息。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "When a board is grouped by assignee, your own lane now appears first and is always shown, and the Sprint Hub table also lists your group first.",
+          "id": "Saat papan dikelompokkan berdasarkan penanggung jawab, jalur milik Anda kini muncul paling atas dan selalu ditampilkan, dan tabel Sprint Hub juga menampilkan grup Anda lebih dulu.",
+          "zh-Hant": "看板依負責人分組時，你自己的泳道現在會排在最前面且一律顯示，Sprint Hub 表格也會把你的群組列在最前面。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "For admins and integrators, a REST API request repeated while the first one with the same idempotency key is still running now gets a clear 409 conflict response instead of a server error.",
+          "id": "Bagi admin dan integrator, permintaan REST API yang diulang dengan kunci idempotensi yang sama saat permintaan pertama masih diproses kini mendapat respons konflik 409 yang jelas, bukan galat server.",
+          "zh-Hant": "對管理員與整合開發者而言，使用相同冪等金鑰重送、而前一個請求仍在處理中的 REST API 請求，現在會收到明確的 409 衝突回應，而不是伺服器錯誤。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.6.0",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "The sidebar now updates live, so pages, projects and teams that others create, rename, move or trash show up without refreshing the page.",
+          "id": "Sidebar kini diperbarui secara langsung, sehingga halaman, proyek, dan tim yang dibuat, diganti nama, dipindahkan, atau dibuang oleh orang lain langsung terlihat tanpa perlu memuat ulang halaman.",
+          "zh-Hant": "側邊欄現在會即時更新，其他人新增、重新命名、移動或丟到垃圾桶的頁面、專案和團隊，不必重新整理就會顯示。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Each team in the sidebar now has its own Projects and Docs sections, and any team member can write team docs.",
+          "id": "Setiap tim di sidebar kini memiliki bagian Proyek dan Dokumen sendiri, dan semua anggota tim dapat menulis dokumen tim.",
+          "zh-Hant": "側邊欄中的每個團隊現在都有自己的「專案」和「文件」區塊，所有團隊成員都可以撰寫團隊文件。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Team members can trash or delete only the team docs they created, while team admins can remove any team doc.",
+          "id": "Anggota tim hanya dapat membuang atau menghapus dokumen tim yang mereka buat sendiri, sedangkan admin tim dapat menghapus dokumen tim mana pun.",
+          "zh-Hant": "團隊成員只能將自己建立的團隊文件丟到垃圾桶或刪除，團隊管理員則可以移除任何團隊文件。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Importing from Notion into a team space is now limited to team admins.",
+          "id": "Impor dari Notion ke ruang tim kini hanya dapat dilakukan oleh admin tim.",
+          "zh-Hant": "從 Notion 匯入到團隊空間，現在僅限團隊管理員操作。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Switching the language from the workspace menu works again.",
+          "id": "Mengganti bahasa melalui menu workspace kini berfungsi kembali.",
+          "zh-Hant": "從工作區選單切換語言的功能現在可以正常使用了。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "For admins: the usual migrate step now also installs what the live sidebar needs, and if you run your own reverse proxy, turn off buffering for /api/events (Caddy needs no change, and nginx is handled automatically).",
+          "id": "Untuk admin: langkah migrate seperti biasa kini juga memasang komponen yang dibutuhkan sidebar langsung, dan jika Anda memakai reverse proxy sendiri, matikan buffering untuk /api/events (Caddy tidak perlu diubah, nginx ditangani otomatis).",
+          "zh-Hant": "給管理員：照常執行 migrate 時，現在也會一併安裝即時側邊欄所需的元件；若您自行架設反向代理，請關閉 /api/events 的緩衝（Caddy 不需調整，nginx 會自動處理）。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.5.3",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Fixed an error that could stop Kompast from loading in the browser and leave the page blank.",
+          "id": "Memperbaiki galat yang dapat membuat Kompast gagal dimuat di browser dan hanya menampilkan halaman kosong.",
+          "zh-Hant": "修正了可能導致 Kompast 在瀏覽器中無法載入、只顯示空白頁面的錯誤。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.5.2",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For self-hosting admins, the web server Docker image no longer includes a build-only compiler it never needed, so it is leaner to pull and run.",
+          "id": "Bagi admin yang meng-host sendiri, image Docker server web tidak lagi menyertakan compiler khusus build yang sebenarnya tidak diperlukan, sehingga lebih ringan untuk diunduh dan dijalankan.",
+          "zh-Hant": "對自行架設的管理員而言，網頁伺服器的 Docker 映像檔不再包含執行時用不到的建置用編譯器，下載與執行都更輕巧。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.4.2",
+    "date": "2026-11-08",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For self-hosting admins: the installer no longer fails at the step that sets file-storage permissions when containers run with all Linux capabilities dropped.",
+          "id": "Untuk admin self-hosting: installer tidak lagi gagal pada langkah pengaturan izin penyimpanan file saat container dijalankan dengan semua Linux capability dinonaktifkan.",
+          "zh-Hant": "給自架管理員：當容器以移除所有 Linux 權能的方式執行時，安裝程式在設定檔案儲存權限的步驟不會再失敗。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-11-08",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For admins: the Kompast server images now pass the Trivy security scan, because tools that were only needed while building have been removed from them.",
+          "id": "Untuk admin: image server Kompast kini lolos pemindaian keamanan Trivy, karena alat yang hanya diperlukan saat proses build sudah dihapus dari image tersebut.",
+          "zh-Hant": "給管理員：Kompast 伺服器映像檔現在可以通過 Trivy 安全掃描，因為只在建置時需要的工具已從映像檔中移除。"
+        }
+      }
+    ],
+    "maintenance": 0
+  }
+]

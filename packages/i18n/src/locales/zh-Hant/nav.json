@@ -130,5 +130,19 @@
   "lockedTeamHint": "您不在此團隊中。請向 {{names}} 申請存取權限。",
   "lockedTeamNoAdmin": "您不在此團隊中。",
   "assignToTeam": "指派到團隊",
-  "assignedToTeam": "已移至 {{team}}"
+  "assignedToTeam": "已移至 {{team}}",
+  "releaseNotes": "版本說明",
+  "releaseNotesOpen": "版本 {{version}} 的說明",
+  "releaseNotesVersions": "版本",
+  "releaseNotesCurrent": "目前版本",
+  "releasedOn": "發布於 {{date}}",
+  "versionLabel": "版本 {{version}}",
+  "newReleaseDot": "新版本",
+  "changelogKind": {
+    "new": "新功能",
+    "improved": "改進",
+    "fixed": "修正"
+  },
+  "maintenanceUpdates_other": "{{count}} 項相依套件與維護更新",
+  "releaseNotesEmpty": "尚無版本說明。"
 }
