@@ -11,14 +11,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hocuspocus/server": "4.9.0",
+    "@hocuspocus/server": "4.10.0",
     "@kompast/core": "workspace:*",
     "@kompast/db": "workspace:*",
     "@kompast/env": "workspace:*",
     "yjs": "13.6.33"
   },
   "devDependencies": {
-    "@hocuspocus/provider": "4.9.0",
+    "@hocuspocus/provider": "4.10.0",
     "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
