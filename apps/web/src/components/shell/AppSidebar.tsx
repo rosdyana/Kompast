@@ -41,6 +41,7 @@ import { setLocaleFn } from "@/lib/server-fns/locale";
 import { cn } from "@/lib/cn";
 import { DocsDndProvider, useSpaceDrop } from "@/components/docs/DocsDnd";
 import type { SpaceDest } from "@/components/docs/tree-drop";
+import { useOptimisticPages } from "@/components/docs/optimistic-pages";
 import { DocsTree, PageIcon, type DocsTreePage } from "@/components/docs/DocsTree";
 import { CompassMark, ProjectIcon } from "./ProjectIcon";
 import { useWorkbench } from "./WorkbenchContext";
@@ -55,6 +56,8 @@ export interface SidebarShellData {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   pages: DocsTreePage[];
+  /** When `pages` was requested (optimistic-pages.ts). */
+  loadSeq: number;
   favoriteIds: string[];
 }
 
@@ -543,7 +546,8 @@ function PrivateEmptyButton() {
   );
 }
 
-export function AppSidebar({ shell }: { shell: SidebarShellData }) {
+export function AppSidebar({ shell: loaded }: { shell: SidebarShellData }) {
+  const shell = { ...loaded, pages: useOptimisticPages(loaded.pages, loaded.loadSeq, null) };
   const { t } = useTranslation("nav");
   const { openPalette, openCreateIssue, createPage, openNotionImport } = useWorkbench();
   const { setMobileOpen } = useSidebarCollapsed();

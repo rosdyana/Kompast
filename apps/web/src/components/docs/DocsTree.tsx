@@ -6,7 +6,7 @@ import { Popover } from "@kompast/ui/Popover";
 import { MenuItem, MenuList, MenuSeparator } from "@kompast/ui/Menu";
 import { useTranslation } from "@kompast/i18n";
 import { cn } from "@/lib/cn";
-import { getPageMenuAccessFn, updatePageMetaFn } from "@/lib/server-fns/pages";
+import { getPageMenuAccessFn } from "@/lib/server-fns/pages";
 import { rowDropId, useDocsDnd } from "./DocsDnd";
 import { MovePageDialog } from "./MovePageDialog";
 import { usePageActions } from "./usePageActions";
@@ -24,7 +24,13 @@ export interface DocsTreePage {
   privateOwnerId?: string | null;
   /** Non-empty = a Private page its owner shared with these people (sidebar "Shared"). */
   sharedWith?: string[];
+  /** A copy the server hasn't confirmed yet (optimistic-pages.ts). */
+  pending?: boolean;
 }
+
+type MenuAccess = Awaited<ReturnType<typeof getPageMenuAccessFn>>;
+/** How long an answer fetched when the pointer reached the menu button may still be used when it's clicked. */
+const ACCESS_FRESH_MS = 10_000;
 
 interface TreeProps {
   byParent: Map<string | null, DocsTreePage[]>;
@@ -36,7 +42,7 @@ interface TreeProps {
   parentOf: Map<string, string | null>;
   favoriteIds: string[];
   actions: ReturnType<typeof usePageActions>;
-  onChanged?: () => void;
+  onChanged?: () => Promise<unknown> | void;
 }
 
 export function PageIcon({ icon, size = 16, className }: { icon: string | null | undefined; size?: number; className?: string }) {
@@ -101,6 +107,7 @@ function RenameInput({ page, onDone, onSave }: { page: DocsTreePage; onDone: () 
 
 function RowMenu({
   page,
+  loadAccess,
   anchorRef,
   onClose,
   onRename,
@@ -109,6 +116,7 @@ function RowMenu({
   tree,
 }: {
   page: DocsTreePage;
+  loadAccess: () => Promise<MenuAccess>;
   anchorRef: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onRename: () => void;
@@ -117,15 +125,16 @@ function RowMenu({
   tree: TreeProps;
 }) {
   const { t } = useTranslation(["docs", "common"]);
-  const [access, setAccess] = useState<{ canEdit: boolean; canTrash: boolean; canCopy: boolean } | null>(null);
+  const [access, setAccess] = useState<MenuAccess | null>(null);
   useEffect(() => {
     let cancelled = false;
-    getPageMenuAccessFn({ data: page.id })
+    loadAccess()
       .then((a) => !cancelled && setAccess(a))
       .catch(() => !cancelled && setAccess({ canEdit: false, canTrash: false, canCopy: false }));
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadAccess changes every render; the page is what matters
   }, [page.id]);
 
   // While access is loading the permission-gated items show disabled, so the
@@ -195,10 +204,10 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
   const [renaming, setRenaming] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
   const dnd = useDocsDnd();
-  const draggable = useDraggable({ id: `drag:${page.id}`, disabled: !dnd || renaming });
+  const draggable = useDraggable({ id: `drag:${page.id}`, disabled: !dnd || renaming || page.pending });
   const droppable = useDroppable({
     id: rowDropId(page.id),
-    disabled: !dnd,
+    disabled: !dnd || page.pending,
     data: { kind: "row", pageId: page.id, expandedWithChildren: isOpen && children.length > 0, hasChildren: children.length > 0, isOpen },
   });
   const setRowRef = (node: HTMLDivElement | null) => {
@@ -212,13 +221,26 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
   const hoverButton =
     "grid h-6 w-6 flex-none place-items-center rounded-[4px] text-text-3 opacity-0 hover:bg-surface-4 hover:text-text focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100";
 
-  async function saveTitle(title: string) {
-    try {
-      await updatePageMetaFn({ data: { pageId: page.id, title } });
-      await tree.actions.refresh();
-    } catch (err) {
-      tree.actions.fail(err);
+  // Asked for when the pointer reaches the menu button, so the items are usually ready by the click.
+  const accessRef = useRef<{ at: number; promise: Promise<MenuAccess> } | null>(null);
+  function loadAccess() {
+    if (!accessRef.current || Date.now() - accessRef.current.at > ACCESS_FRESH_MS) {
+      const promise = getPageMenuAccessFn({ data: page.id });
+      promise.catch(() => (accessRef.current = null));
+      accessRef.current = { at: Date.now(), promise };
     }
+    return accessRef.current.promise;
+  }
+
+  if (page.pending) {
+    return (
+      <div aria-busy className="flex h-[30px] items-center rounded-[6px] pr-1 text-[14px] text-text-3 opacity-60" style={{ paddingLeft: 4 + depth * 14 }}>
+        <span className="grid h-6 w-6 flex-none place-items-center">
+          <PageIcon icon={page.icon} size={16} />
+        </span>
+        <span className="truncate pl-1.5">{page.title || t("untitled")}</span>
+      </div>
+    );
   }
 
   return (
@@ -261,7 +283,7 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
           />
         </button>
         {renaming ? (
-          <RenameInput page={page} onDone={() => setRenaming(false)} onSave={saveTitle} />
+          <RenameInput page={page} onDone={() => setRenaming(false)} onSave={(title) => void tree.actions.rename(page.id, title)} />
         ) : (
           <Link
             to="/docs/$pageId"
@@ -275,6 +297,8 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
         <button
           ref={menuRef}
           type="button"
+          onPointerEnter={() => void loadAccess().catch(() => undefined)}
+          onFocus={() => void loadAccess().catch(() => undefined)}
           onClick={() => setMenuOpen((v) => !v)}
           aria-label={t("pageDetail.moreActions")}
           title={t("pageDetail.moreActions")}
@@ -299,6 +323,7 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
       {menuOpen && (
         <RowMenu
           page={page}
+          loadAccess={loadAccess}
           anchorRef={menuRef}
           onClose={() => setMenuOpen(false)}
           onRename={() => setRenaming(true)}
@@ -348,7 +373,7 @@ export function DocsTree({
   pages: DocsTreePage[];
   onAddChild?: (parentId: string) => void;
   /** Called after a row action changed the tree, for lists that hold pages in local state. Shell trees refresh via router.invalidate(). */
-  onChanged?: () => void;
+  onChanged?: () => Promise<unknown> | void;
   emptyText?: string;
 }) {
   const { t } = useTranslation("docs");

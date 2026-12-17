@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, schema } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
-import { duplicatePage } from "./page";
+import { duplicatePage, placeCopyAfterSource } from "./page";
 import { canCopyPage, requireCanCopyPage } from "./page-permission";
 
 export interface DuplicatePageTreeResult {
@@ -26,7 +26,8 @@ async function copyRestrictions(tx: Tx, sourceId: string, copy: typeof schema.pa
 /**
  * Duplicates a page together with its non-archived sub-pages. Only the root
  * gets `titleSuffix`; every descendant keeps its title and is filed under
- * its parent's copy, in the original order.
+ * its parent's copy, in the original order. The root copy sits directly
+ * below the original.
  *
  * The subtree is snapshotted before anything is copied, so copying a page
  * into its own subtree (opts.parentPageId) terminates instead of chasing
@@ -64,11 +65,12 @@ export async function duplicatePageTree(
     queue.push(...ids);
   }
 
-  const root = await duplicatePage(tx, pageId, {
+  const created = await duplicatePage(tx, pageId, {
     actorUserId: ctx.userId,
     parentPageId: opts.parentPageId,
     titleSuffix: opts.titleSuffix ?? "",
   });
+  const root = await placeCopyAfterSource(tx, created, pageId);
   await copyRestrictions(tx, pageId, root);
   let copiedCount = 1;
   let skippedCount = 0;

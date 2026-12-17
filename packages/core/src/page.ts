@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, isNotNull, ne, schema } from "@kompast/db";
+import { and, desc, eq, inArray, isNull, isNotNull, ne, schema, sql } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
 import { rankBetween } from "./rank";
@@ -377,10 +377,29 @@ export async function treeRootId(tx: Tx, pageId: string): Promise<string> {
   return current;
 }
 
+/** Every page below `pageId`, in one query whatever the depth. UNION (not UNION ALL) so a corrupt cycle terminates. */
 export async function collectDescendantIds(tx: Tx, pageId: string): Promise<string[]> {
-  const children = await tx.select({ id: schema.page.id }).from(schema.page).where(eq(schema.page.parentPageId, pageId));
-  const nested = await Promise.all(children.map((c) => collectDescendantIds(tx, c.id)));
-  return [...children.map((c) => c.id), ...nested.flat()];
+  const res = await tx.execute<{ id: string }>(sql`
+    with recursive sub as (
+      select id from page where parent_page_id = ${pageId}
+      union
+      select p.id from page p join sub on p.parent_page_id = sub.id
+    )
+    select id from sub where id <> ${pageId}`);
+  return res.map((r) => r.id);
+}
+
+/**
+ * Puts a fresh copy directly below its source instead of last. Does nothing
+ * when the copy isn't the source's sibling (a copy of someone's Shared page
+ * lands in the copier's own Private space).
+ */
+export async function placeCopyAfterSource(tx: Tx, copy: typeof schema.page.$inferSelect, sourceId: string) {
+  const source = await getPage(tx, sourceId);
+  if (copy.parentPageId !== source.parentPageId || !sameSpace(copy, source)) return copy;
+  const rank = await rankNextTo(tx, copy, copy.parentPageId, copy.id, source.id, "after");
+  await tx.update(schema.page).set({ rank }).where(eq(schema.page.id, copy.id));
+  return { ...copy, rank };
 }
 
 /**
