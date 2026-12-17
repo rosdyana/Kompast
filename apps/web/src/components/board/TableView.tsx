@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useLoaderData } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Pencil, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Maximize2, Minimize2, Pencil, Plus, X } from "lucide-react";
 import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { DndContext, useDraggable, useDroppable, type DragEndEvent } from "@dnd-kit/core";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
@@ -476,6 +476,30 @@ function TableRow({
   );
 }
 
+/**
+ * Makes everything in the app shell except `el` and its ancestors inert, so
+ * Tab can't reach the page hidden behind the full screen table. Portaled
+ * menus, dialogs and toasts live outside the shell and stay usable.
+ */
+function inertAround(el: HTMLElement): () => void {
+  const changed: HTMLElement[] = [];
+  const shellRoot = document.getElementById("main-content")?.parentElement;
+  for (let node = el; shellRoot?.contains(node) && node !== shellRoot && node.parentElement; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
+      sibling.inert = true;
+      changed.push(sibling);
+    }
+  }
+  return () => {
+    for (const sibling of changed) sibling.inert = false;
+  };
+}
+
+function isTextField(target: EventTarget | null) {
+  return target instanceof HTMLElement && target.matches("input:not([type=checkbox]), textarea, select, [contenteditable=true]");
+}
+
 /** Toolbar chip that opens a SelectMenu. */
 function ToolbarPicker({
   icon,
@@ -514,9 +538,12 @@ function ToolbarPicker({
 
 export function TableView({
   data,
+  fullscreenTitle,
   sprintContext,
 }: {
   data: BoardData;
+  /** Heading shown above the table while it fills the window. */
+  fullscreenTitle?: ReactNode;
   /** reorderDisabledReason: set when the rows can't be manually reordered (e.g. the next sprint's issues are merged in); shown in place of the usual hint. */
   sprintContext?: { sprintId: string; onReordered?: () => void; reorderDisabledReason?: string };
 }) {
@@ -532,6 +559,9 @@ export function TableView({
   const [epicMenuOpen, setEpicMenuOpen] = useState(false);
   const epicMenuRef = useRef<HTMLButtonElement>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
   const toast = useToast();
   const config = normalizeTableViewConfig(data.tableView.config);
 
@@ -626,14 +656,21 @@ export function TableView({
       return next.size === prev.size ? prev : next;
     });
   }, [visibleKey]);
+  // Escape clears the selection first, then leaves full screen. An Escape that closed a dialog, cancelled a
+  // cell edit or cancelled a drag does neither of the latter (open menus stop the event before it gets here).
   useEffect(() => {
-    if (selected.size === 0) return;
+    if (selected.size === 0 && !fullscreen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(new Set());
+      if (e.key !== "Escape") return;
+      if (selected.size > 0) setSelected(new Set());
+      else if (!e.defaultPrevented && !draggingRef.current && !isTextField(e.target)) setFullscreen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected.size]);
+  }, [selected.size, fullscreen]);
+  useEffect(() => {
+    if (fullscreen && rootRef.current) return inertAround(rootRef.current);
+  }, [fullscreen]);
 
   function toggleSelect(issueId: string, shiftKey: boolean) {
     setSelected((prev) => {
@@ -693,6 +730,7 @@ export function TableView({
   const sensors = useBoardSensors({ keyboard: true });
 
   async function handleDragEnd(event: DragEndEvent) {
+    draggingRef.current = false;
     if (!manualModeActive || !sprintContext) return;
     const { active, over } = event;
     if (!over) return;
@@ -735,8 +773,17 @@ export function TableView({
   const th = "h-9 px-2 text-left text-[12.5px] font-medium text-text-3 whitespace-nowrap";
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <div className="kp-table flex flex-col gap-2">
+    <DndContext
+      sensors={sensors}
+      onDragStart={() => {
+        draggingRef.current = true;
+      }}
+      onDragEnd={handleDragEnd}
+      // Reset after the Escape that cancelled the drag has reached the window listener above.
+      onDragCancel={() => setTimeout(() => (draggingRef.current = false))}
+    >
+      <div ref={rootRef} className={cn("kp-table flex flex-col gap-2", fullscreen && "fixed inset-0 z-[55] bg-bg px-4 py-3 sm:px-6")}>
+        {fullscreen && fullscreenTitle && <div className="flex flex-wrap items-center gap-2">{fullscreenTitle}</div>}
         <div className="flex flex-wrap items-center gap-1">
           <ToolbarPicker
             ariaLabel={t("tableView.groupLabel")}
@@ -806,6 +853,15 @@ export function TableView({
           />
           {sprintContext && !manualModeActive && <span className="ml-2 text-[12.5px] text-text-3">{sprintContext.reorderDisabledReason ?? t("tableView.reorderDisabledHint")}</span>}
           <span className="ml-auto text-[12.5px] tabular-nums text-text-3">{t("tableEdit.issueCount", { count: sorted.length })}</span>
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            title={fullscreen ? t("tableView.exitFullscreenHint") : undefined}
+            className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-text-2 hover:bg-surface-3 hover:text-text"
+          >
+            {fullscreen ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+            {fullscreen ? t("tableView.exitFullscreen") : t("tableView.fullscreen")}
+          </button>
         </div>
 
         {error && <p className="rounded-[6px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
@@ -839,7 +895,7 @@ export function TableView({
           </div>
         )}
 
-        <div className="kp-table-scroll max-h-[calc(100vh-240px)] min-h-[160px] overflow-auto rounded-[8px] border border-border bg-surface">
+        <div className={cn("kp-table-scroll min-h-[160px] overflow-auto rounded-[8px] border border-border bg-surface", !fullscreen && "max-h-[calc(100vh-240px)]")}>
           <table className="w-full min-w-[1160px] border-separate border-spacing-0 text-[14px]">
             <thead className="sticky top-0 z-[5] bg-surface-2">
               <tr>

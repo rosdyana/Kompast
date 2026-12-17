@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ClientOnly, useLoaderData } from "@tanstack/react-router";
 import { ChevronDown, Mail, Sparkles, X } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
@@ -35,12 +35,14 @@ function SprintReviewTable({
   sprintId,
   sprintIssues,
   extraIssueIds,
+  fullscreenTitle,
   onReordered,
 }: {
   boardData: BoardData;
   sprintId: string;
   sprintIssues: { id: string; sprintRank: string | null }[];
   extraIssueIds: string[];
+  fullscreenTitle: ReactNode;
   onReordered: () => void;
 }) {
   const { t } = useTranslation("board");
@@ -57,7 +59,7 @@ function SprintReviewTable({
     })),
   };
   const reorderDisabledReason = extraRowIds.size > 0 ? t("tableView.reorderDisabledNextSprint") : undefined;
-  return <TableView data={filtered} sprintContext={{ sprintId, onReordered, reorderDisabledReason }} />;
+  return <TableView data={filtered} fullscreenTitle={fullscreenTitle} sprintContext={{ sprintId, onReordered, reorderDisabledReason }} />;
 }
 
 type SubTabKey = "review" | "action" | "retro";
@@ -215,6 +217,21 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
   const stateLabel = (s: Sprint) => (s.state === "active" ? t("sprint.stateActive") : s.state === "future" ? t("sprint.stateFuture") : t("sprint.stateClosed"));
   const stateTone = (s: Sprint) => (s.state === "active" ? "accent" : s.state === "closed" ? "green" : "neutral") as "accent" | "green" | "neutral";
 
+  const sprintFacts = (
+    <>
+      {selected && (selected.startAt || selected.endAt) && (
+        <span className="type-small text-text-3">
+          {formatShortDate(selected.startAt, locale) ?? "?"} – {formatShortDate(selected.endAt, locale) ?? "?"}
+        </span>
+      )}
+      {detail && (
+        <span className="type-small text-text-2">
+          · {detail.report.completedIssueCount}/{detail.report.scopeIssueCount} {t("sprint.issuesUnit")} · {detail.report.completedPoints}/{detail.report.scopePoints} {t("sprint.pointsUnit")}
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-4 px-4 pb-12 pt-4 sm:px-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -242,16 +259,7 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
             {t("tableView.includeNextSprint", { name: nextSprint.name })}
           </label>
         )}
-        {selected && (selected.startAt || selected.endAt) && (
-          <span className="type-small text-text-3">
-            {formatShortDate(selected.startAt, locale) ?? "?"} – {formatShortDate(selected.endAt, locale) ?? "?"}
-          </span>
-        )}
-        {detail && (
-          <span className="type-small text-text-2">
-            · {detail.report.completedIssueCount}/{detail.report.scopeIssueCount} {t("sprint.issuesUnit")} · {detail.report.completedPoints}/{detail.report.scopePoints} {t("sprint.pointsUnit")}
-          </span>
-        )}
+        {sprintFacts}
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => selectedSprintId && generateAiSummary(selectedSprintId)} disabled={aiBusy || !selectedSprintId}>
             <Sparkles size={14} className="text-violet" />
@@ -299,6 +307,12 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
               sprintId={selectedSprintId!}
               sprintIssues={sprintRows}
               extraIssueIds={includeNextSprint ? nextSprintIssueIds : []}
+              fullscreenTitle={
+                <>
+                  <h2 className="text-[16px] font-semibold text-text">{selected?.name}</h2>
+                  {sprintFacts}
+                </>
+              }
               onReordered={() => refreshDetail(selectedSprintId!)}
             />
           ) : (
