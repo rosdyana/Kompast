@@ -15,6 +15,8 @@ import { getPageEditorAccessFn } from "@/lib/server-fns/pages";
 import { streamAiCompletion } from "@/lib/ai-stream-client";
 import { DocEditor } from "@/components/docs/Editor";
 import { TableView } from "./TableView";
+import { nextLoadSeq } from "@/lib/optimistic";
+import { applyIssueChangesToSprintRanks, useIssueChanges } from "./optimistic-issues";
 import { formatShortDate, useIntlLocale, type BoardData } from "./project-shared";
 
 /**
@@ -85,7 +87,10 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
   const locale = useIntlLocale();
   const [sprints, setSprints] = useState<Sprint[] | null>(null);
   const [selectedSprintId, setSelectedSprintId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<Awaited<ReturnType<typeof getSprintDetailFn>> | null>(null);
+  // `loadSeq` was taken before the request, so edits confirmed after it still need drawing (optimistic-issues.ts).
+  const [loadedDetail, setLoadedDetail] = useState<{ data: Awaited<ReturnType<typeof getSprintDetailFn>>; loadSeq: number } | null>(null);
+  const detail = loadedDetail?.data ?? null;
+  const selectedRef = useRef<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<SubTabKey>("review");
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLButtonElement>(null);
@@ -137,11 +142,29 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
   }, [boardId]);
 
   async function refreshDetail(sprintId: string) {
-    setDetail(await getSprintDetailFn({ data: sprintId }));
+    const loadSeq = nextLoadSeq();
+    const data = await getSprintDetailFn({ data: sprintId });
+    // A late answer for a sprint no longer selected, or older than what is shown, must not replace it.
+    if (selectedRef.current !== sprintId) return;
+    setLoadedDetail((prev) => (prev && prev.loadSeq > loadSeq ? prev : { data, loadSeq }));
   }
 
+  const rankChanges = useIssueChanges(loadedDetail?.loadSeq ?? 0);
+  const sprintRows = useMemo(
+    () =>
+      detail && selectedSprintId
+        ? applyIssueChangesToSprintRanks(
+            detail.issues.map((i) => ({ id: i.id, sprintRank: i.sprintRank ?? null })),
+            selectedSprintId,
+            rankChanges,
+          )
+        : null,
+    [detail, selectedSprintId, rankChanges],
+  );
+
   useEffect(() => {
-    setDetail(null);
+    selectedRef.current = selectedSprintId;
+    setLoadedDetail(null);
     setAiSummary(null);
     setAiError(null);
     if (selectedSprintId) refreshDetail(selectedSprintId);
@@ -270,11 +293,11 @@ export function SprintHub({ boardId, data }: { boardId: string; data: BoardData 
       {/* The review table draws its own frame; only the linked docs need one here. */}
       <div className={cn("min-w-0", activeSubTab !== "review" && "rounded-[10px] border border-border bg-surface")}>
         {activeSubTab === "review" &&
-          (detail ? (
+          (sprintRows ? (
             <SprintReviewTable
               boardData={data}
               sprintId={selectedSprintId!}
-              sprintIssues={detail.issues.map((i) => ({ id: i.id, sprintRank: i.sprintRank ?? null }))}
+              sprintIssues={sprintRows}
               extraIssueIds={includeNextSprint ? nextSprintIssueIds : []}
               onReordered={() => refreshDetail(selectedSprintId!)}
             />

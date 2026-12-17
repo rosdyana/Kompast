@@ -53,16 +53,29 @@ export async function getBoard(tx: Tx, boardId: string) {
           })
           .from(schema.issue)
           .where(and(inArray(schema.issue.statusId, statusIds), isNull(schema.issue.archivedAt)))
-          .orderBy(asc(schema.issue.rank))
+          // Same tie-break as compareRankedCards, so cards with equal ranks keep their place between loads.
+          .orderBy(asc(schema.issue.rank), asc(schema.issue.keySeq))
       : [];
 
   const checklists = await getChecklistSummaries(
     tx,
     issues.map((i) => i.id),
   );
+  // Only the stuck badge reads statusEnteredAt, and it needs a threshold on the column.
+  // Done issues pile up, so without one they skip the history lookup.
+  const statusCategory = new Map<string, string>();
+  if (statusIds.length > 0) {
+    const rows = await tx
+      .select({ id: schema.workflowStatus.id, category: schema.workflowStatus.category })
+      .from(schema.workflowStatus)
+      .where(inArray(schema.workflowStatus.id, statusIds));
+    for (const r of rows) statusCategory.set(r.id, r.category);
+  }
+  const stuckColumns = new Set(columns.filter((c) => c.stuckAfterDays !== null).map((c) => c.id));
+  const needsEnteredAt = issues.filter((i) => statusCategory.get(i.statusId) !== "done" || stuckColumns.has(statusToColumn.get(i.statusId) ?? ""));
   const statusEntered = await getStatusEnteredAt(
     tx,
-    issues.map((i) => i.id),
+    needsEnteredAt.map((i) => i.id),
   );
   const withChecklist = issues.map((i) => ({
     ...i,
@@ -92,8 +105,9 @@ export async function getBoard(tx: Tx, boardId: string) {
 /**
  * When each issue last entered its current status: the newest `status`
  * history row per issue. Issues with no status row (never moved) are absent
- * from the map — the caller falls back to createdAt. Backdated rows from
- * recordHistoricalStatusChange count, since they are real history.
+ * from the map — the caller falls back to createdAt, as does any issue the
+ * caller left out of `issueIds`. Backdated rows from recordHistoricalStatusChange
+ * count, since they are real history.
  */
 async function getStatusEnteredAt(tx: Tx, issueIds: string[]): Promise<Map<string, Date>> {
   const map = new Map<string, Date>();

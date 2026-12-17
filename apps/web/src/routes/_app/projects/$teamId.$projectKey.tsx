@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter, useNavigate, useLoaderData } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, FileText, Inbox, KanbanSquare, Map as MapIcon, Plus, Settings, Table2, Zap } from "lucide-react";
 import { Button } from "@kompast/ui/Button";
 import { Tabs } from "@kompast/ui/Tabs";
@@ -9,7 +9,9 @@ import { cn } from "@/lib/cn";
 import { getProjectBoardFn } from "@/lib/server-fns/projects";
 import { listProjectPagesFn } from "@/lib/server-fns/pages";
 import { DocsDndProvider } from "@/components/docs/DocsDnd";
-import { nextLoadSeq, useOptimisticPages } from "@/components/docs/optimistic-pages";
+import { useOptimisticPages } from "@/components/docs/optimistic-pages";
+import { nextLoadSeq } from "@/lib/optimistic";
+import { applyIssueChangesToBoard, useIssueChanges } from "@/components/board/optimistic-issues";
 import { DocsTree } from "@/components/docs/DocsTree";
 import { ProjectSettingsTab } from "@/components/board/ProjectSettingsTab";
 import { WorkflowsListTab } from "@/components/automation-workflow/WorkflowsListTab";
@@ -33,14 +35,22 @@ export const Route = createFileRoute("/_app/projects/$teamId/$projectKey")({
   validateSearch: (search: Record<string, unknown>): { tab?: ViewKey } => ({
     tab: VIEW_KEYS.includes(search.tab as ViewKey) ? (search.tab as ViewKey) : undefined,
   }),
-  loader: ({ params }) => getProjectBoardFn({ data: { teamId: params.teamId, projectKey: params.projectKey } }),
+  loader: async ({ params }) => {
+    // Taken before the request: edits the user saved after this point aren't in the data.
+    const loadSeq = nextLoadSeq();
+    const board = await getProjectBoardFn({ data: { teamId: params.teamId, projectKey: params.projectKey } });
+    return { ...board, loadSeq };
+  },
   component: ProjectPage,
   notFoundComponent: NoAccessState,
 });
 
 function ProjectPage() {
   const { t } = useTranslation(["board", "nav"]);
-  const data = Route.useLoaderData();
+  const loaded = Route.useLoaderData();
+  // Every tab reads this, so the user's unconfirmed edits are drawn once, here.
+  const changes = useIssueChanges(loaded.loadSeq);
+  const data = useMemo(() => applyIssueChangesToBoard(loaded, changes), [loaded, changes]);
   const shell = useLoaderData({ from: "/_app" });
   const router = useRouter();
   const { tab } = Route.useSearch();

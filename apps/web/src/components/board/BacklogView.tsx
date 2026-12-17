@@ -51,6 +51,7 @@ import {
   useSuppressClickAfterDrag,
   type BoardData,
 } from "./project-shared";
+import { invalidateContent } from "@/lib/invalidate-content";
 
 type Sprint = Awaited<ReturnType<typeof listSprintsFn>>[number];
 
@@ -211,7 +212,9 @@ export function BacklogView({ data, teamId }: { data: BoardData; teamId: string 
         /* keep last good data */
       }
       setPending((n) => n - 1);
-      router.invalidate();
+      // Issue edits only touch page content. Sprint start/complete/create/delete share this path, so they keep the full reload.
+      if (optimistic) void invalidateContent(router);
+      else void router.invalidate();
     }
   }
 

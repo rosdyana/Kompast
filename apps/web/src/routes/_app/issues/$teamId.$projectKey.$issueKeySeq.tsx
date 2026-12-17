@@ -64,6 +64,9 @@ import { fullDateTime, intlLocaleOf, relativeTime, shortDate, toDateInput } from
 import { ProjectIcon } from "@/components/shell/ProjectIcon";
 import { usePageChrome, useWorkbench, type Crumb } from "@/components/shell/WorkbenchContext";
 import { NoAccessState } from "@/components/shared/NoAccessState";
+import { nextLoadSeq } from "@/lib/optimistic";
+import { invalidateContent } from "@/lib/invalidate-content";
+import { applyIssueChangesToDetail, useIssueChanges, useIssueSaves, type IssueChange, type IssuePatch } from "@/components/board/optimistic-issues";
 
 /** Crumb.link is typed as the generic Link props (every route's params), so
  * route-specific params need a cast at the boundary. */
@@ -79,8 +82,12 @@ export const Route = createFileRoute("/_app/issues/$teamId/$projectKey/$issueKey
   validateSearch: (search: Record<string, unknown>): { from?: FromTab } => ({
     from: FROM_TABS.includes(search.from as FromTab) ? (search.from as FromTab) : undefined,
   }),
-  loader: ({ params }) =>
-    getIssueDetailFn({ data: { teamId: params.teamId, projectKey: params.projectKey, issueKeySeq: Number(params.issueKeySeq) } }),
+  loader: async ({ params }) => {
+    // Taken before the request: edits the user saved after this point aren't in the data.
+    const loadSeq = nextLoadSeq();
+    const detail = await getIssueDetailFn({ data: { teamId: params.teamId, projectKey: params.projectKey, issueKeySeq: Number(params.issueKeySeq) } });
+    return { ...detail, loadSeq };
+  },
   component: IssueDetailRoute,
   notFoundComponent: NoAccessState,
 });
@@ -95,8 +102,10 @@ type IssueData = Awaited<ReturnType<typeof getIssueDetailFn>>;
  * each issue a fresh instance.
  */
 function IssueDetailRoute() {
-  const data = Route.useLoaderData();
+  const loaded = Route.useLoaderData();
   const from = Route.useSearch().from ?? "backlog";
+  const changes = useIssueChanges(loaded.loadSeq);
+  const data = useMemo(() => applyIssueChangesToDetail(loaded, changes), [loaded, changes]);
   return <IssueView key={data.issue.id} data={data} from={from} />;
 }
 
@@ -131,15 +140,25 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(true);
 
-  /** Every field mutation: run, refresh loader data, surface failures as a toast. */
-  async function save(fn: () => Promise<unknown>) {
+  const saveChange = useIssueSaves();
+  /**
+   * Every mutation, failures surface as a toast. With `change` the edit shows
+   * at once and the reload runs in the background (optimistic-issues.ts);
+   * without it, this waits for the server and then reloads.
+   */
+  async function save(fn: () => Promise<unknown>, change?: IssueChange) {
     try {
-      await fn();
-      await router.invalidate();
+      if (change) await saveChange(change, fn);
+      else {
+        await fn();
+        await invalidateContent(router);
+      }
     } catch (err) {
       toast.show({ tone: "error", title: t("saveFailed", { message: err instanceof Error ? err.message : String(err) }) });
     }
   }
+
+  const patchOf = (patch: IssuePatch): IssueChange => ({ kind: "patch", issueId: data.issue.id, patch });
 
   async function toggleWatch() {
     const next = !watching;
@@ -189,7 +208,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
       }
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
-    await router.invalidate();
+    await invalidateContent(router);
   }
 
   const epicCrumb = data.epic ?? null;
@@ -306,7 +325,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
           <IssueTitle
             title={data.issue.title}
             translatedTitle={translation.translatedTitle}
-            onSave={(title) => save(() => updateIssueTitleFn({ data: { issueId: data.issue.id, title } }))}
+            onSave={(title) => save(() => updateIssueTitleFn({ data: { issueId: data.issue.id, title } }), patchOf({ title }))}
           />
 
           <div className="mb-6 mt-3 flex flex-wrap items-center gap-1.5">
@@ -348,7 +367,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
               issueTitle={data.issue.title}
               descriptionJson={data.issue.descriptionJson}
               translation={translation}
-              onSaved={() => router.invalidate()}
+              onSaved={() => invalidateContent(router)}
             />
           </Section>
 
@@ -414,19 +433,19 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
                 uploadImage={(f) => uploadIssueImage(data.issue.id, f)}
                 onSubmit={async ({ bodyJson, parentCommentId }) => {
                   await addCommentFn({ data: { issueId: data.issue.id, bodyJson, parentCommentId } });
-                  await router.invalidate();
+                  await invalidateContent(router);
                 }}
                 onToggleReaction={async ({ commentId, emoji, on }) => {
                   // Failures reach the chip, which rolls back and shows a toast. Refresh either way to resync.
                   try {
                     await setCommentReactionFn({ data: { commentId, emoji, on } });
                   } finally {
-                    await router.invalidate();
+                    await invalidateContent(router);
                   }
                 }}
                 onEdit={async (commentId, bodyJson) => {
                   await updateCommentFn({ data: { commentId, bodyJson } });
-                  await router.invalidate();
+                  await invalidateContent(router);
                 }}
                 onLoadRevisions={async (commentId) => listCommentRevisionsFn({ data: { commentId } })}
               />
@@ -515,7 +534,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
             ariaLabel={t("assigneeLabel")}
             options={memberOptions}
             value={data.issue.assigneeId ?? ""}
-            onSelect={(v) => save(() => updateIssueAssigneeFn({ data: { issueId: data.issue.id, assigneeId: v || null } }))}
+            onSelect={(v) => save(() => updateIssueAssigneeFn({ data: { issueId: data.issue.id, assigneeId: v || null } }), patchOf({ assigneeId: v || null }))}
             display={
               assignee ? (
                 <>
@@ -533,7 +552,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
           {data.issue.assigneeId !== data.currentUserId && (
             <button
               type="button"
-              onClick={() => save(() => updateIssueAssigneeFn({ data: { issueId: data.issue.id, assigneeId: data.currentUserId } }))}
+              onClick={() => save(() => updateIssueAssigneeFn({ data: { issueId: data.issue.id, assigneeId: data.currentUserId } }), patchOf({ assigneeId: data.currentUserId }))}
               className="ml-2 text-[12.5px] font-medium text-accent-text hover:underline"
             >
               {t("assignToMe")}
@@ -561,7 +580,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
             ariaLabel={t("priorityLabel")}
             options={[...data.priorityLevels].sort((a, b) => a.order - b.order).map((p) => ({ value: p.key, label: p.name, icon: <PriorityIcon priority={p} /> }))}
             value={data.issue.priority}
-            onSelect={(v) => save(() => updateIssuePriorityFn({ data: { issueId: data.issue.id, priority: v } }))}
+            onSelect={(v) => save(() => updateIssuePriorityFn({ data: { issueId: data.issue.id, priority: v } }), patchOf({ priority: v }))}
             display={priority ? <PriorityIcon priority={priority} showLabel /> : <EmptyValue>{data.issue.priority}</EmptyValue>}
           />
         </DetailRow>
@@ -575,7 +594,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
               disabled={sameLevel.length < 2}
               options={sameLevel.map((tp) => ({ value: tp.id, label: tp.name, icon: <IssueTypeIcon type={tp} size={16} /> }))}
               value={data.issue.typeId}
-              onSelect={(v) => save(() => updateIssueTypeFn({ data: { issueId: data.issue.id, typeId: v } }))}
+              onSelect={(v) => save(() => updateIssueTypeFn({ data: { issueId: data.issue.id, typeId: v } }), patchOf({ typeId: v }))}
               display={
                 <>
                   <IssueTypeIcon type={data.type} size={16} />
@@ -599,7 +618,10 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
               ]}
               value={data.issue.sprintId ?? ""}
               onSelect={(v) =>
-                save(() => (v ? addIssueToSprintFn({ data: { sprintId: v, issueId: data.issue.id } }) : removeIssueFromSprintFn({ data: data.issue.id })))
+                save(
+                  () => (v ? addIssueToSprintFn({ data: { sprintId: v, issueId: data.issue.id } }) : removeIssueFromSprintFn({ data: data.issue.id })),
+                  patchOf({ sprintId: v || null }),
+                )
               }
               display={
                 data.issue.sprintId ? (
@@ -621,7 +643,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
                 ...data.candidateEpics.map((e) => ({ value: e.id, label: e.title, hint: `${data.project.key}-${e.keySeq}` })),
               ]}
               value={data.issue.epicId ?? ""}
-              onSelect={(v) => save(() => updateIssueEpicFn({ data: { issueId: data.issue.id, epicId: v || null } }))}
+              onSelect={(v) => save(() => updateIssueEpicFn({ data: { issueId: data.issue.id, epicId: v || null } }), patchOf({ epicId: v || null }))}
               display={
                 epic ? (
                   <span className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-[4px] bg-violet-soft px-1.5 text-[13px] font-medium text-violet">
@@ -645,7 +667,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
             onCommit={(v) => {
               const n = v === "" ? null : Number(v);
               if (n !== null && (Number.isNaN(n) || n < 0)) return;
-              save(() => updateIssueStoryPointsFn({ data: { issueId: data.issue.id, storyPoints: n } }));
+              save(() => updateIssueStoryPointsFn({ data: { issueId: data.issue.id, storyPoints: n } }), patchOf({ storyPoints: n }));
             }}
           />
         </DetailRow>
@@ -655,7 +677,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
           <InlineDate
             ariaLabel={t("startDateLabel")}
             value={toDateInput(data.issue.startDate)}
-            onCommit={(v) => save(() => updateIssueDatesFn({ data: { issueId: data.issue.id, startDate: v ? new Date(v).toISOString() : null } }))}
+            onCommit={(v) => save(() => updateIssueDatesFn({ data: { issueId: data.issue.id, startDate: v ? new Date(v).toISOString() : null } }), patchOf({ startDate: v ? new Date(v) : null }))}
           />
         </DetailRow>
       ),
@@ -666,7 +688,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
               ariaLabel={t("dueDateLabel")}
               tone={overdue ? "danger" : undefined}
               value={toDateInput(data.issue.dueDate)}
-              onCommit={(v) => save(() => updateIssueDatesFn({ data: { issueId: data.issue.id, dueDate: v ? new Date(v).toISOString() : null } }))}
+              onCommit={(v) => save(() => updateIssueDatesFn({ data: { issueId: data.issue.id, dueDate: v ? new Date(v).toISOString() : null } }), patchOf({ dueDate: v ? new Date(v) : null }))}
             />
             {overdue && <span className="flex-none rounded-[4px] bg-danger-soft px-1.5 text-[11.5px] font-semibold text-danger">{t("overdue")}</span>}
           </div>
@@ -674,7 +696,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
       ),
       labels: () => (
         <DetailRow label={t("labelsLabel")} align="start">
-          <LabelsEditor labels={data.issue.labels} onChange={(labels) => save(() => updateIssueLabelsFn({ data: { issueId: data.issue.id, labels } }))} />
+          <LabelsEditor labels={data.issue.labels} onChange={(labels) => save(() => updateIssueLabelsFn({ data: { issueId: data.issue.id, labels } }), patchOf({ labels }))} />
         </DetailRow>
       ),
     };
@@ -688,7 +710,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
           options={statusOptions}
           value={data.issue.statusId}
           label={t("changeStatus")}
-          onSelect={(v) => save(() => moveIssueFn({ data: { issueId: data.issue.id, toStatusId: v } }))}
+          onSelect={(v) => save(() => moveIssueFn({ data: { issueId: data.issue.id, toStatusId: v } }), { kind: "move", issueId: data.issue.id, toStatusId: v })}
         />
         <div className="overflow-hidden rounded-[10px] border border-border bg-surface">
           <button
@@ -713,7 +735,7 @@ function IssueView({ data, from }: { data: IssueData; from: FromTab }) {
                     def={def}
                     value={customValues[def.key]}
                     members={data.orgMembers}
-                    onChange={(v) => save(() => updateIssueCustomFieldFn({ data: { issueId: data.issue.id, key: def.key, value: v } }))}
+                    onChange={(v) => save(() => updateIssueCustomFieldFn({ data: { issueId: data.issue.id, key: def.key, value: v } }), patchOf({ customFields: { [def.key]: v } }))}
                   />
                 );
               })}

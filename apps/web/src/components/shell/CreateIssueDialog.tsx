@@ -18,6 +18,7 @@ import { pickDefaultIssueType } from "@/components/board/project-shared";
 import { ProjectIcon } from "./ProjectIcon";
 import type { CreateIssueDefaults } from "./WorkbenchContext";
 import type { SidebarShellData } from "./AppSidebar";
+import { invalidateContent } from "@/lib/invalidate-content";
 
 type Ctx = Awaited<ReturnType<typeof getCreateIssueContextFn>>;
 const LAST_PROJECT_KEY = "kompast-last-create-project";
@@ -261,7 +262,7 @@ export function CreateIssueDialog({
         },
       });
       defaults?.onCreated?.({ ...created, projectKey: project.key });
-      await router.invalidate();
+      await invalidateContent(router);
       if (createAnother) {
         resetFields(false);
         requestAnimationFrame(() => titleRef.current?.focus());

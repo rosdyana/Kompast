@@ -1,7 +1,7 @@
 import { SearchField } from "@kompast/ui/Input";
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useLoaderData, useRouter } from "@tanstack/react-router";
-import { DndContext, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable, useDroppable, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { Check, CheckSquare, ChevronDown, Layers, MoreHorizontal, Plus } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
@@ -21,6 +21,8 @@ import { completeSprintFn, listSprintsFn } from "@/lib/server-fns/sprints";
 import { CompleteSprintDialog } from "./BacklogView";
 import { StandupDialog } from "./StandupDialog";
 import { useConfirmArm } from "@/lib/use-confirm-arm";
+import { invalidateContent } from "@/lib/invalidate-content";
+import { cardDropNeighbours, cardDropPlacement, columnEdgeNeighbours, useIssueSaves } from "./optimistic-issues";
 import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { IssueChecklist, type ChecklistSummary } from "@/components/issues/IssueChecklist";
 import { cn } from "@/lib/cn";
@@ -43,6 +45,31 @@ function parseDroppableId(id: string): { columnId: string; swimlaneKey?: string 
   return { columnId: id.slice(0, sep), swimlaneKey: id.slice(sep + 2) };
 }
 
+/**
+ * The card under the pointer, or the nearest one when the pointer is between
+ * cards; the column itself only in its empty space below the last card.
+ */
+const boardCollision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  if (hits.length === 0) return rectIntersection(args);
+  const isCard = (id: unknown) => args.droppableContainers.find((c) => c.id === id)?.data.current?.card === true;
+  const onCard = hits.filter((h) => isCard(h.id));
+  if (onCard.length > 0) return onCard;
+  const cell = args.droppableRects.get(hits[0]!.id);
+  const y = args.pointerCoordinates?.y;
+  if (!cell || y === undefined) return hits;
+  const cards = args.droppableContainers.flatMap((c) => {
+    const r = c.data.current?.card ? args.droppableRects.get(c.id) : undefined;
+    const x = r ? r.left + r.width / 2 : 0;
+    const inCell = r && x >= cell.left && x <= cell.right && r.top >= cell.top && r.bottom <= cell.bottom;
+    return inCell ? [{ id: c.id, rect: r }] : [];
+  });
+  if (cards.every((c) => y > c.rect.bottom)) return hits;
+  const distance = (r: { top: number; bottom: number }) => Math.max(r.top - y, y - r.bottom, 0);
+  const nearest = cards.reduce((a, b) => (distance(b.rect) < distance(a.rect) ? b : a));
+  return [{ id: nearest.id }];
+};
+
 type Column = BoardData["columns"][number];
 
 interface CardCommon {
@@ -61,6 +88,8 @@ interface CardCommon {
   selectedIds: Set<string>;
   onToggleSelected: (issueId: string) => void;
   selectionActive: boolean;
+  /** Shows a failed card action in the board's status line. */
+  onError: (err: unknown) => void;
 }
 
 interface AddIssueProps {
@@ -82,6 +111,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
   const shell = useLoaderData({ from: "/_app" });
   const me = { id: shell.user.id, name: shell.user.name };
   const locale = useIntlLocale();
+  const saveIssue = useIssueSaves();
   const [pending, setPending] = useState(false);
   const [search, setSearch] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState<Set<string>>(new Set());
@@ -133,10 +163,17 @@ export function KanbanBoard({ data }: { data: BoardData }) {
   }
 
   async function updateSwimlaneBy(swimlaneBy: "none" | "assignee") {
-    await updateTableViewFn({
-      data: { viewId: data.tableView.id, groupBy: tableViewConfig.groupBy, swimlaneBy, sort: tableViewConfig.sort, filters: tableViewConfig.filters, statusOrder: tableViewConfig.statusOrder },
-    });
-    await router.invalidate();
+    const config = { ...tableViewConfig, swimlaneBy };
+    setError(null);
+    try {
+      await saveIssue({ kind: "tableView", viewId: data.tableView.id, config }, () =>
+        updateTableViewFn({
+          data: { viewId: data.tableView.id, groupBy: config.groupBy, swimlaneBy, sort: config.sort, filters: config.filters, statusOrder: config.statusOrder },
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("genericError"));
+    }
   }
 
   // "+ add issue" at the bottom of a column's first non-backlog cell reuses
@@ -163,7 +200,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
         data: { projectId: data.project.id, typeId: boardIssueType.id, title: newBoardIssueTitle.trim(), assigneeId, sprintId: data.activeSprint.id },
       });
       setNewBoardIssueTitle("");
-      await router.invalidate();
+      await invalidateContent(router);
     } catch (err) {
       setAddBoardIssueError(err instanceof Error ? err.message : t("genericError"));
     } finally {
@@ -258,34 +295,31 @@ export function KanbanBoard({ data }: { data: BoardData }) {
     const remaining = target.issues.filter((i) => !ids.includes(i.id));
     const position = data.board.newIssuePosition === "bottom" ? "bottom" : "top";
     const edgeIssueId = position === "bottom" ? remaining.at(-1)?.id : remaining.at(0)?.id;
-    setPending(true);
+    const toStatusId = target.statusIds[0];
     setError(null);
-    setAnnouncement(null);
+    setAnnouncement(t("boardView.movedCount", { count: ids.length, column: target.name }));
+    clearSelection();
     try {
-      await moveIssuesFn({ data: { issueIds: ids, toStatusId: target.statusIds[0], position, edgeIssueId } });
-      clearSelection();
-      await router.invalidate();
-      setAnnouncement(t("boardView.movedCount", { count: ids.length, column: target.name }));
+      await saveIssue({ kind: "bulkMove", issueIds: ids, toStatusId, position, edgeIssueId }, () =>
+        moveIssuesFn({ data: { issueIds: ids, toStatusId, position, edgeIssueId } }),
+      );
     } catch (err) {
+      setAnnouncement(null);
       setError(err instanceof Error ? err.message : t("genericError"));
-    } finally {
-      setPending(false);
     }
   }
 
   async function runMove(input: Parameters<typeof moveIssueFn>[0]["data"], focus = false, announce?: string) {
-    setPending(true);
     setError(null);
-    setAnnouncement(null);
+    setAnnouncement(announce ?? null);
+    // Set first: the effect that refocuses the card runs when the optimistic board renders.
+    if (focus) pendingFocusId.current = input.issueId;
     try {
-      await moveIssueFn({ data: input });
-      if (focus) pendingFocusId.current = input.issueId;
-      await router.invalidate();
-      if (announce) setAnnouncement(announce);
+      await saveIssue({ kind: "move", ...input }, () => moveIssueFn({ data: input }));
     } catch (err) {
+      if (pendingFocusId.current === input.issueId) pendingFocusId.current = null;
+      setAnnouncement(null);
       setError(err instanceof Error ? err.message : t("genericError"));
-    } finally {
-      setPending(false);
     }
   }
 
@@ -293,6 +327,10 @@ export function KanbanBoard({ data }: { data: BoardData }) {
     suppress.arm();
     setActiveDragId(String(e.active.id));
   }
+
+  /** A column's whole issue list, including cards the search, assignee filter, swimlane or sprint hide. */
+  const fullColumn = (columnId: string) => data.columns.find((c) => c.id === columnId)?.issues ?? [];
+  const boardPosition = data.board.newIssuePosition === "bottom" ? "bottom" : "top";
 
   async function handleDragEnd(event: DragEndEvent) {
     setActiveDragId(null);
@@ -302,9 +340,9 @@ export function KanbanBoard({ data }: { data: BoardData }) {
     const overId = String(over.id);
     if (activeId === overId) return;
 
-    // Dropping onto a column (or, in swimlane mode, a column×swimlane cell)'s
-    // empty area moves to the end of that cell; dropping onto a specific card
-    // inserts before it. Both are encoded as droppable ids.
+    // Dropping onto a column's (or, in swimlane mode, a column×swimlane cell's)
+    // empty area follows the board's "New card position"; dropping onto a card
+    // lands next to it. Both are encoded as droppable ids.
     const overIsCard = columns.some((c) => c.issues.some((i) => i.id === overId));
     let toStatusId: string | undefined;
     let beforeIssueId: string | undefined;
@@ -316,21 +354,21 @@ export function KanbanBoard({ data }: { data: BoardData }) {
     if (overIsCard) {
       const targetColumn = columns.find((c) => c.issues.some((i) => i.id === overId))!;
       toStatusId = targetColumn.statusIds[0];
-      beforeIssueId = overId;
       const targetIssue = targetColumn.issues.find((i) => i.id === overId);
       if (targetIssue && tableViewConfig.swimlaneBy === "assignee") targetSwimlaneKey = assigneeSwimlaneKey(targetIssue);
+      const cell = targetSwimlaneKey !== undefined ? targetColumn.issues.filter((i) => assigneeSwimlaneKey(i) === targetSwimlaneKey) : targetColumn.issues;
+      ({ beforeIssueId, afterIssueId } = cardDropNeighbours(fullColumn(targetColumn.id), activeId, overId, cardDropPlacement(cell, activeId, overId)));
     } else {
       const { columnId, swimlaneKey } = parseDroppableId(overId);
       const overColumn = columns.find((c) => c.id === columnId);
       if (!overColumn) return;
       toStatusId = overColumn.statusIds[0];
       targetSwimlaneKey = swimlaneKey;
-      // rankBetween(before, after): before = predecessor, after = successor.
-      // Landing at the bottom pins the current last card as predecessor;
-      // landing at the top pins the current first card as successor.
-      const cellIssues = swimlaneKey !== undefined ? overColumn.issues.filter((i) => assigneeSwimlaneKey(i) === swimlaneKey) : overColumn.issues;
-      if (data.board.newIssuePosition === "bottom") beforeIssueId = cellIssues.at(-1)?.id;
-      else afterIssueId = cellIssues.at(0)?.id;
+      // before = predecessor, after = successor. Landing at the bottom pins the cell's last
+      // card as predecessor, at the top its first card as successor; the other side comes
+      // from the column's whole list.
+      const cellIssues = (swimlaneKey !== undefined ? overColumn.issues.filter((i) => assigneeSwimlaneKey(i) === swimlaneKey) : overColumn.issues).filter((i) => i.id !== activeId);
+      ({ beforeIssueId, afterIssueId } = columnEdgeNeighbours(fullColumn(overColumn.id), activeId, boardPosition, boardPosition === "bottom" ? cellIssues.at(-1)?.id : cellIssues.at(0)?.id));
     }
     if (!toStatusId) return;
     // Dragging one card of a multi-selection moves the whole selection into the target column.
@@ -351,14 +389,15 @@ export function KanbanBoard({ data }: { data: BoardData }) {
     const target = columns[direction === "prev" ? idx - 1 : idx + 1];
     if (!target?.statusIds[0]) return;
     const targetIssues = swimlaneKey !== undefined ? target.issues.filter((i) => assigneeSwimlaneKey(i) === swimlaneKey) : target.issues;
-    const edge = data.board.newIssuePosition === "bottom" ? { beforeIssueId: targetIssues.at(-1)?.id } : { afterIssueId: targetIssues.at(0)?.id };
+    const edge = columnEdgeNeighbours(fullColumn(target.id), issueId, boardPosition, boardPosition === "bottom" ? targetIssues.at(-1)?.id : targetIssues.at(0)?.id);
     await runMove({ issueId, toStatusId: target.statusIds[0], ...edge }, true, t("boardView.movedToColumn", { column: target.name }));
   }
 
   async function moveToColumn(issueId: string, columnId: string) {
     const target = columns.find((c) => c.id === columnId);
     if (!target?.statusIds[0]) return;
-    const edge = data.board.newIssuePosition === "bottom" ? { beforeIssueId: target.issues.at(-1)?.id } : { afterIssueId: target.issues.at(0)?.id };
+    const cell = target.issues.filter((i) => i.id !== issueId);
+    const edge = columnEdgeNeighbours(fullColumn(target.id), issueId, boardPosition, boardPosition === "bottom" ? cell.at(-1)?.id : cell.at(0)?.id);
     await runMove({ issueId, toStatusId: target.statusIds[0], ...edge }, false, t("boardView.movedToColumn", { column: target.name }));
   }
 
@@ -397,6 +436,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
     selectedIds,
     onToggleSelected: toggleSelected,
     selectionActive: hasSelection,
+    onError: (err) => setError(err instanceof Error ? err.message : t("genericError")),
   };
   const addProps: AddIssueProps = {
     addingIssueTarget,
@@ -426,7 +466,7 @@ export function KanbanBoard({ data }: { data: BoardData }) {
   }
 
   return (
-    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={() => setActiveDragId(null)}>
+    <DndContext sensors={sensors} collisionDetection={boardCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={() => setActiveDragId(null)}>
       <div className="kp-board relative flex h-full min-h-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
           <div className="mr-2 flex min-w-0 items-baseline gap-2">
@@ -687,7 +727,8 @@ function ColumnCell({
   className?: string;
 }) {
   const { t } = useTranslation("board");
-  const { setNodeRef, isOver } = useDroppable({ id: droppableId });
+  const { setNodeRef, isOver, active } = useDroppable({ id: droppableId });
+  const draggedId = active ? String(active.id) : null;
   const adding = addProps?.addingIssueTarget === addTarget;
   const addFormRef = useRef<HTMLDivElement>(null);
   // The cell scrolls on its own, so an add form opened near the bottom can sit off-screen.
@@ -701,7 +742,14 @@ function ColumnCell({
       className={cn("flex flex-col gap-1.5 rounded-[8px] transition-colors", isOver && "bg-accent-soft/60 outline-2 outline-dashed outline-accent/50", className)}
     >
       {issues.map((issue) => (
-        <Card key={issue.id} issue={issue} columnId={columnId} swimlaneKey={swimlaneKey} {...cardCommon} />
+        <Card
+          key={issue.id}
+          issue={issue}
+          columnId={columnId}
+          swimlaneKey={swimlaneKey}
+          dropPlacement={draggedId && !(cardCommon.selectedIds.has(draggedId) && cardCommon.selectedIds.size > 1) ? cardDropPlacement(issues, draggedId, issue.id) : null}
+          {...cardCommon}
+        />
       ))}
       {addProps &&
         (adding ? (
@@ -1066,12 +1114,26 @@ function CardBody({
   );
 }
 
-function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue: BoardIssue; columnId: string; swimlaneKey?: string }) {
+function Card({
+  issue,
+  columnId,
+  swimlaneKey,
+  dropPlacement,
+  ...common
+}: CardCommon & {
+  issue: BoardIssue;
+  columnId: string;
+  swimlaneKey?: string;
+  /** Where the card being dragged would land if dropped on this one. Null when nothing is dragged, or a whole selection is. */
+  dropPlacement: "above" | "below" | null;
+}) {
   const { t } = useTranslation("board");
   const router = useRouter();
+  const saveIssue = useIssueSaves();
   const { t: tCommon } = useTranslation("common");
   const copyIssueLink = useCopyIssueLink();
   const { listeners, attributes, setNodeRef, isDragging } = useDraggable({ id: issue.id });
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: issue.id, data: { card: true } });
   const selected = common.selectedIds.has(issue.id);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(issue.title);
@@ -1086,6 +1148,7 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
 
   function setRefs(el: HTMLAnchorElement | null) {
     setNodeRef(el);
+    setDropRef(el);
     common.registerCardRef(issue.id, el);
   }
 
@@ -1105,8 +1168,11 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
     const trimmed = titleDraft.trim();
     setEditingTitle(false);
     if (!trimmed || trimmed === issue.title) return;
-    await updateIssueTitleFn({ data: { issueId: issue.id, title: trimmed } });
-    await router.invalidate();
+    try {
+      await saveIssue({ kind: "patch", issueId: issue.id, patch: { title: trimmed } }, () => updateIssueTitleFn({ data: { issueId: issue.id, title: trimmed } }));
+    } catch (err) {
+      common.onError(err);
+    }
   }
 
   async function handleArchive() {
@@ -1116,8 +1182,11 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
     }
     disarm();
     setMenuOpen(false);
-    await archiveIssueFn({ data: { issueId: issue.id } });
-    await router.invalidate();
+    try {
+      await saveIssue({ kind: "archive", issueId: issue.id }, () => archiveIssueFn({ data: { issueId: issue.id } }));
+    } catch (err) {
+      common.onError(err);
+    }
   }
 
   const menu = (
@@ -1198,7 +1267,7 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
     setChecklistOpen(false);
     if (checklistChanged.current) {
       checklistChanged.current = false;
-      router.invalidate();
+      void invalidateContent(router);
     }
   }
 
@@ -1309,8 +1378,10 @@ function Card({ issue, columnId, swimlaneKey, ...common }: CardCommon & { issue:
       aria-describedby="kanban-keyboard-hint"
       aria-keyshortcuts="ArrowLeft ArrowRight"
       className={cn(
-        "block rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-accent [-webkit-touch-callout:none]",
+        "relative block rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-accent [-webkit-touch-callout:none]",
         isDragging && "opacity-30",
+        isOver && !isDragging && dropPlacement && "before:absolute before:inset-x-0 before:h-[2px] before:rounded-full before:bg-accent",
+        isOver && (dropPlacement === "below" ? "before:-bottom-1" : "before:-top-1"),
         selected && "ring-2 ring-accent",
       )}
     >

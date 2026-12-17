@@ -139,6 +139,8 @@ export const member = pgTable(
     uniqueIndex("member_org_super_admin_uq")
       .on(t.organizationId)
       .where(sql`${t.isSuperAdmin} = true`),
+    // The membership check runs on every request, by user within a workspace.
+    index("member_org_user_idx").on(t.organizationId, t.userId),
   ],
 );
 

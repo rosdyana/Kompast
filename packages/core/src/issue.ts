@@ -1,8 +1,8 @@
-import { and, eq, inArray, max, sql, schema, type Json } from "@kompast/db";
+import { and, eq, inArray, isNull, max, sql, schema, type Json } from "@kompast/db";
 import { loadEnv } from "@kompast/env";
 import type { Tx } from "./types";
 import { id } from "./ids";
-import { rankBetween } from "./rank";
+import { rankBetween, spreadTiedRanks } from "./rank";
 import { NotFoundError, UserFacingError } from "./errors";
 import { notify, notifyMentionedUsers } from "./notification";
 import { extractMentionedUserIds } from "./rich-text";
@@ -500,7 +500,22 @@ export async function moveIssue(tx: Tx, input: MoveIssueInput) {
       : Promise.resolve([]),
   ]);
 
-  const newRank = rankBetween(beforeRow[0]?.rank ?? null, afterRow[0]?.rank ?? null);
+  let beforeRank = beforeRow[0]?.rank ?? null;
+  let afterRank = afterRow[0]?.rank ?? null;
+  if (beforeRank !== null && beforeRank === afterRank) {
+    const cards = await tx
+      .select({ id: schema.issue.id, rank: schema.issue.rank, keySeq: schema.issue.keySeq })
+      .from(schema.issue)
+      .where(and(eq(schema.issue.projectId, current.projectId), isNull(schema.issue.archivedAt)));
+    const spread = spreadTiedRanks(cards, beforeRank);
+    if (spread.size > 0) {
+      const rows = sql.join([...spread].map(([issueId, rank]) => sql`(${issueId}, ${rank})`), sql`, `);
+      await tx.execute(sql`update issue set rank = v.rank from (values ${rows}) as v(id, rank) where issue.id = v.id`);
+    }
+    beforeRank = spread.get(input.beforeIssueId!) ?? beforeRank;
+    afterRank = spread.get(input.afterIssueId!) ?? afterRank;
+  }
+  const newRank = rankBetween(beforeRank, afterRank);
   const assigneeChanged = input.assigneeId !== undefined && input.assigneeId !== current.assigneeId;
 
   await tx

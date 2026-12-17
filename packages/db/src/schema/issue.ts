@@ -8,6 +8,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { organization, user } from "./auth";
 import { project } from "./project";
 import { issueType, workflowStatus } from "./workflow";
@@ -68,19 +69,25 @@ export const issue = pgTable(
     index("issue_assignee_idx").on(t.assigneeId),
     index("issue_sprint_idx").on(t.sprintId),
     index("issue_custom_fields_gin").using("gin", t.customFields),
+    index("issue_epic_idx").on(t.epicId).where(sql`${t.epicId} is not null`),
+    index("issue_parent_idx").on(t.parentId).where(sql`${t.parentId} is not null`),
   ],
 );
 
-export const issueLink = pgTable("issue_link", {
-  id: text("id").primaryKey(),
-  fromIssueId: text("from_issue_id")
-    .notNull()
-    .references(() => issue.id, { onDelete: "cascade" }),
-  toIssueId: text("to_issue_id")
-    .notNull()
-    .references(() => issue.id, { onDelete: "cascade" }),
-  type: text("type", { enum: ["blocks", "relates", "duplicates", "clones"] }).notNull(),
-});
+export const issueLink = pgTable(
+  "issue_link",
+  {
+    id: text("id").primaryKey(),
+    fromIssueId: text("from_issue_id")
+      .notNull()
+      .references(() => issue.id, { onDelete: "cascade" }),
+    toIssueId: text("to_issue_id")
+      .notNull()
+      .references(() => issue.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ["blocks", "relates", "duplicates", "clones"] }).notNull(),
+  },
+  (t) => [index("issue_link_from_idx").on(t.fromIssueId), index("issue_link_to_idx").on(t.toIssueId)],
+);
 
 export const issueWatcher = pgTable(
   "issue_watcher",
@@ -96,24 +103,28 @@ export const issueWatcher = pgTable(
   (t) => [uniqueIndex("issue_watcher_uq").on(t.issueId, t.userId)],
 );
 
-export const issueComment = pgTable("issue_comment", {
-  id: text("id").primaryKey(),
-  issueId: text("issue_id")
-    .notNull()
-    .references(() => issue.id, { onDelete: "cascade" }),
-  authorId: text("author_id")
-    .notNull()
-    .references(() => user.id),
-  parentCommentId: text("parent_comment_id"),
-  bodyJson: jsonb("body_json").$type<Json>().notNull(),
-  depth: integer("depth").notNull().default(0),
-  origin: text("origin").notNull().default("user"),
-  originClient: text("origin_client"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-  /** Set when the author last edited the body; null for a never-edited comment. Prior bodies live in issue_comment_revision. */
-  editedAt: timestamp("edited_at"),
-});
+export const issueComment = pgTable(
+  "issue_comment",
+  {
+    id: text("id").primaryKey(),
+    issueId: text("issue_id")
+      .notNull()
+      .references(() => issue.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    parentCommentId: text("parent_comment_id"),
+    bodyJson: jsonb("body_json").$type<Json>().notNull(),
+    depth: integer("depth").notNull().default(0),
+    origin: text("origin").notNull().default("user"),
+    originClient: text("origin_client"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    /** Set when the author last edited the body; null for a never-edited comment. Prior bodies live in issue_comment_revision. */
+    editedAt: timestamp("edited_at"),
+  },
+  (t) => [index("issue_comment_issue_idx").on(t.issueId)],
+);
 
 /**
  * One row per superseded body of an issue comment: the body as it was just
@@ -166,48 +177,56 @@ export const issueCommentReaction = pgTable(
   ],
 );
 
-export const issueAttachment = pgTable("issue_attachment", {
-  id: text("id").primaryKey(),
-  issueId: text("issue_id")
-    .notNull()
-    .references(() => issue.id, { onDelete: "cascade" }),
-  uploaderId: text("uploader_id")
-    .notNull()
-    .references(() => user.id),
-  /** Storage object key (packages/storage). Null until the bytes are stored: a JIRA migration placeholder has no copy yet. */
-  storageKey: text("storage_key"),
-  /**
-   * stored: the bytes are in storage (every row before the JIRA migration's attachments phase, and every stored copy since).
-   * pending: a JIRA migration placeholder whose bytes are still to be copied. not_migrated: a placeholder the migration won't copy (over the size limit).
-   * failed: the copy failed for good (see error). Only stored rows have a storage_key.
-   */
-  status: text("status", { enum: ["stored", "pending", "not_migrated", "failed"] })
-    .notNull()
-    .default("stored"),
-  /** The user-facing JIRA link for a file that isn't stored here (works for anyone signed in to JIRA). Set on JIRA migration rows only. */
-  sourceUrl: text("source_url"),
-  /** The last copy failure's message. Cleared when the copy succeeds. */
-  error: text("error"),
-  /** Failed copy attempts so far. The row fails for good after 3. */
-  attempts: integer("attempts").notNull().default(0),
-  fileName: text("file_name").notNull(),
-  contentType: text("content_type").notNull(),
-  sizeBytes: integer("size_bytes").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const issueAttachment = pgTable(
+  "issue_attachment",
+  {
+    id: text("id").primaryKey(),
+    issueId: text("issue_id")
+      .notNull()
+      .references(() => issue.id, { onDelete: "cascade" }),
+    uploaderId: text("uploader_id")
+      .notNull()
+      .references(() => user.id),
+    /** Storage object key (packages/storage). Null until the bytes are stored: a JIRA migration placeholder has no copy yet. */
+    storageKey: text("storage_key"),
+    /**
+     * stored: the bytes are in storage (every row before the JIRA migration's attachments phase, and every stored copy since).
+     * pending: a JIRA migration placeholder whose bytes are still to be copied. not_migrated: a placeholder the migration won't copy (over the size limit).
+     * failed: the copy failed for good (see error). Only stored rows have a storage_key.
+     */
+    status: text("status", { enum: ["stored", "pending", "not_migrated", "failed"] })
+      .notNull()
+      .default("stored"),
+    /** The user-facing JIRA link for a file that isn't stored here (works for anyone signed in to JIRA). Set on JIRA migration rows only. */
+    sourceUrl: text("source_url"),
+    /** The last copy failure's message. Cleared when the copy succeeds. */
+    error: text("error"),
+    /** Failed copy attempts so far. The row fails for good after 3. */
+    attempts: integer("attempts").notNull().default(0),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("issue_attachment_issue_idx").on(t.issueId)],
+);
 
-export const worklog = pgTable("worklog", {
-  id: text("id").primaryKey(),
-  issueId: text("issue_id")
-    .notNull()
-    .references(() => issue.id, { onDelete: "cascade" }),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id),
-  seconds: integer("seconds").notNull(),
-  note: text("note"),
-  loggedAt: timestamp("logged_at").notNull().defaultNow(),
-});
+export const worklog = pgTable(
+  "worklog",
+  {
+    id: text("id").primaryKey(),
+    issueId: text("issue_id")
+      .notNull()
+      .references(() => issue.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    seconds: integer("seconds").notNull(),
+    note: text("note"),
+    loggedAt: timestamp("logged_at").notNull().defaultNow(),
+  },
+  (t) => [index("worklog_issue_idx").on(t.issueId)],
+);
 
 /**
  * To-do checklist items on an issue (Jira "checklist" plugin style) —

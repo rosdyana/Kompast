@@ -10,6 +10,7 @@ import { useToast } from "@kompast/ui/Toast";
 import { useTranslation } from "@kompast/i18n";
 import { linkIssueFn, unlinkIssueFn } from "@/lib/server-fns/issue-links";
 import { searchWorkspaceFn } from "@/lib/server-fns/search";
+import { invalidateContent } from "@/lib/invalidate-content";
 
 type RelationKey = "blocks:out" | "blocks:in" | "relates:out" | "duplicates:out" | "duplicates:in" | "clones:out" | "clones:in";
 
@@ -89,7 +90,7 @@ export function IssueLinks({ issueId, links }: { issueId: string; links: IssueLi
     setBusy(true);
     try {
       await unlinkIssueFn({ data: { linkId } });
-      await router.invalidate();
+      await invalidateContent(router);
     } catch (err) {
       toast.show({ tone: "error", title: t("links.failed"), description: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -104,7 +105,7 @@ export function IssueLinks({ issueId, links }: { issueId: string; links: IssueLi
     try {
       await linkIssueFn({ data: { fromIssueId, toIssueId, type } });
       closeForm();
-      await router.invalidate();
+      await invalidateContent(router);
     } catch (err) {
       toast.show({ tone: "error", title: t("links.failed"), description: err instanceof Error ? err.message : String(err) });
     } finally {

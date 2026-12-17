@@ -10,6 +10,7 @@
     "./collab-token": "./src/collab-token.ts",
     "./ids": "./src/ids.ts",
     "./rag-queue": "./src/rag-queue.ts",
+    "./rank": "./src/rank.ts",
     "./table-view-config": "./src/table-view-config.ts"
   },
   "scripts": {
