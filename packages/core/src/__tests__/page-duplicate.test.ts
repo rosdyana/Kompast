@@ -210,6 +210,30 @@ describe("page tree operations", () => {
     expect(await withAuthorizedTenant(bob, (tx) => canAccessPage(tx, tree.page.id, bob))).toBe(true);
   });
 
+  it("duplicatePageTree puts the copy directly below the original, at the top level and nested", async () => {
+    await withAuthorizedTenant(alice, async (tx) => {
+      const mk = (title: string, parentPageId?: string) => createPage(tx, { organizationId: orgId, parentPageId, title, actorUserId: aliceId });
+      const a = await mk("A");
+      await mk("B");
+      const a1 = await mk("A1", a.id);
+      await mk("A2", a.id);
+      const copy = await duplicatePageTree(tx, a1.id, alice, { titleSuffix: " (copy)" });
+      await duplicatePageTree(tx, a.id, alice, { titleSuffix: " (copy)" });
+
+      const pages = await listPageTree(tx, orgId);
+      expect(pages.filter((p) => p.parentPageId === null).map((p) => p.title)).toEqual(["A", "A (copy)", "B"]);
+      expect(pages.filter((p) => p.parentPageId === a.id).map((p) => p.title)).toEqual(["A1", "A1 (copy)", "A2"]);
+      expect(pages.find((p) => p.id === copy.page.id)!.rank).toBe(copy.page.rank);
+    });
+  });
+
+  it("duplicatePageTree of a page shared with the caller still lands in their own Private space", async () => {
+    const shared = await withAuthorizedTenant(alice, (tx) => createPage(tx, { organizationId: orgId, privateOwnerId: aliceId, title: "Shared", actorUserId: aliceId }));
+    await withAuthorizedTenant(alice, (tx) => grantPageAccess(tx, { pageId: shared.id, subject: { type: "user", id: bobId }, role: "full", actorUserId: aliceId }));
+    const res = await withAuthorizedTenant(bob, (tx) => duplicatePageTree(tx, shared.id, bob));
+    expect(res.page).toMatchObject({ privateOwnerId: bobId, sharedWith: [], parentPageId: null });
+  });
+
   it("duplicatePageTree into the source's own subtree terminates", async () => {
     const root = await mk("Root");
     const child = await mk("Child", root.id);

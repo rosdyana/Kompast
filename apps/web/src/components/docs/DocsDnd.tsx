@@ -97,7 +97,7 @@ export function useSpaceDrop(space: SpaceDest | null, variant = "header") {
   return { setNodeRef, active, className: active ? "rounded-[6px] bg-accent-soft ring-1 ring-inset ring-accent" : undefined };
 }
 
-export function DocsDndProvider({ pages, onChanged, children }: { pages: DocsTreePage[]; onChanged?: () => void; children: ReactNode }) {
+export function DocsDndProvider({ pages, onChanged, children }: { pages: DocsTreePage[]; onChanged?: () => Promise<unknown> | void; children: ReactNode }) {
   const { t } = useTranslation(["docs", "nav", "common"]);
   const shell = useLoaderData({ from: "/_app" });
   const actions = usePageActions({ onChanged });

@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { getProjectBoardFn } from "@/lib/server-fns/projects";
 import { listProjectPagesFn } from "@/lib/server-fns/pages";
 import { DocsDndProvider } from "@/components/docs/DocsDnd";
+import { nextLoadSeq, useOptimisticPages } from "@/components/docs/optimistic-pages";
 import { DocsTree } from "@/components/docs/DocsTree";
 import { ProjectSettingsTab } from "@/components/board/ProjectSettingsTab";
 import { WorkflowsListTab } from "@/components/automation-workflow/WorkflowsListTab";
@@ -137,23 +138,25 @@ function ProjectPage() {
   );
 }
 
+const NO_PAGES: Awaited<ReturnType<typeof listProjectPagesFn>> = [];
+
 function ProjectDocsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation("board");
   const { createPage } = useWorkbench();
-  const [pages, setPages] = useState<Awaited<ReturnType<typeof listProjectPagesFn>> | null>(null);
+  const [loaded, setLoaded] = useState<{ pages: Awaited<ReturnType<typeof listProjectPagesFn>>; loadSeq: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(
-    () =>
-      listProjectPagesFn({ data: projectId })
-        .then(setPages)
-        .catch((err) => setError(err instanceof Error ? err.message : t("genericError"))),
-    [projectId, t],
-  );
+  const load = useCallback(() => {
+    const loadSeq = nextLoadSeq();
+    return listProjectPagesFn({ data: projectId })
+      .then((pages) => setLoaded((prev) => (prev && prev.loadSeq > loadSeq ? prev : { pages, loadSeq })))
+      .catch((err) => setError(err instanceof Error ? err.message : t("genericError")));
+  }, [projectId, t]);
   useEffect(() => {
     void load();
   }, [load]);
 
+  const shownPages = useOptimisticPages(loaded?.pages ?? NO_PAGES, loaded?.loadSeq ?? 0, projectId);
   const newPage = () => createPage({ projectId });
 
   return (
@@ -165,9 +168,9 @@ function ProjectDocsTab({ projectId }: { projectId: string }) {
         </Button>
       </div>
       {error && <p className="mb-4 rounded-[6px] bg-danger-soft px-3 py-2 type-small text-danger">{error}</p>}
-      {pages === null ? (
+      {loaded === null ? (
         !error && <SkeletonRows rows={4} />
-      ) : pages.length === 0 ? (
+      ) : shownPages.length === 0 ? (
         <EmptyState
           icon={<FileText size={18} />}
           title={t("docsTab.emptyTitle")}
@@ -180,8 +183,8 @@ function ProjectDocsTab({ projectId }: { projectId: string }) {
         />
       ) : (
         <div className="rounded-[10px] border border-border bg-surface p-1.5">
-          <DocsDndProvider pages={pages} onChanged={() => void load()}>
-            <DocsTree pages={pages} onAddChild={(parentPageId) => createPage({ parentPageId, projectId })} onChanged={() => void load()} />
+          <DocsDndProvider pages={shownPages} onChanged={load}>
+            <DocsTree pages={shownPages} onAddChild={(parentPageId) => createPage({ parentPageId, projectId })} onChanged={load} />
           </DocsDndProvider>
         </div>
       )}

@@ -5,6 +5,7 @@ import { ToastProvider, useToast } from "@kompast/ui/Toast";
 import { useTranslation } from "@kompast/i18n";
 import { getWorkspaceShellFn } from "@/lib/server-fns/workspace";
 import { listPageTreeFn, createPageFn } from "@/lib/server-fns/pages";
+import { nextLoadSeq } from "@/components/docs/optimistic-pages";
 import { useLiveShell } from "@/lib/use-live-shell";
 import { AppSidebar, type SidebarShellData } from "@/components/shell/AppSidebar";
 import { Topbar } from "@/components/shell/Topbar";
@@ -18,11 +19,15 @@ import { ErrorPage } from "@/components/shared/ErrorPage";
 
 export const Route = createFileRoute("/_app")({
   loader: async () => {
+    // Both at once: this loader re-runs after every sidebar change, so a second round trip is felt.
+    const loadSeq = nextLoadSeq();
+    const pageTreePromise = listPageTreeFn();
+    pageTreePromise.catch(() => undefined); // signed out: the redirects below win
     const shell = await getWorkspaceShellFn();
     if (!shell) throw redirect({ to: "/login" });
     if ("noWorkspace" in shell) throw redirect({ to: "/no-workspace" });
-    const pageTree = await listPageTreeFn();
-    return { ...shell, pages: pageTree.pages, favoriteIds: pageTree.favoriteIds };
+    const pageTree = await pageTreePromise;
+    return { ...shell, pages: pageTree.pages, loadSeq, favoriteIds: pageTree.favoriteIds };
   },
   component: AppShell,
   // Only reached when this route's own loader fails (no shell data to render

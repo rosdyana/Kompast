@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useLoaderData, useRouter } from "@tanstack/react-router";
 import { useToast } from "@kompast/ui/Toast";
 import { useTranslation } from "@kompast/i18n";
 import {
@@ -8,7 +8,9 @@ import {
   movePageToSpaceFn,
   restorePageFn,
   toggleFavoritePageFn,
+  updatePageMetaFn,
 } from "@/lib/server-fns/pages";
+import { showPageChange, type PageChange } from "./optimistic-pages";
 
 /** Where a page sat before a drag, so Undo can put it back: its parent plus the sibling it followed (or preceded). */
 export interface MoveUndoTarget {
@@ -23,26 +25,47 @@ export type SpaceTarget = { projectId: string | null; teamId: string | null; pri
 /**
  * The page operations shared by the doc header menu and the sidebar rows, so
  * both report errors, refresh the shell tree and word their toasts the same
- * way. `onChanged` is for lists that keep pages in local state (the project
+ * way. `onChanged` reloads lists that keep pages in local state (the project
  * Docs tab); the shell's sidebar trees refresh through router.invalidate().
+ *
+ * Tree changes show immediately (optimistic-pages.ts). The toast follows the
+ * server's answer; the reload runs after it and nothing waits for that.
  */
-export function usePageActions(opts: { onChanged?: () => void } = {}) {
+export function usePageActions(opts: { onChanged?: () => Promise<unknown> | void } = {}) {
   const { t } = useTranslation(["docs", "common"]);
   const router = useRouter();
   const toast = useToast();
+  const { user } = useLoaderData({ from: "/_app" });
 
   const refresh = async () => {
-    await router.invalidate();
-    opts.onChanged?.();
+    await Promise.all([router.invalidate(), opts.onChanged?.()]);
   };
+  /** Shows `change`, runs the request, and takes the change back if it fails. Returns false (after the error toast) on failure. */
+  async function apply(change: PageChange, request: () => Promise<unknown>) {
+    const shown = showPageChange(change);
+    try {
+      await request();
+    } catch (err) {
+      shown.drop();
+      fail(err);
+      return false;
+    }
+    shown.confirm();
+    void refresh();
+    return true;
+  }
   const fail = (err: unknown) =>
     toast.show({ tone: "error", title: t("common:somethingWentWrong"), description: err instanceof Error ? err.message : undefined });
+  const ownSpace = (s: SpaceTarget) => ({ projectId: s.projectId, teamId: s.teamId, privateOwnerId: s.private ? user.id : null });
   const open = (pageId: string) => router.navigate({ to: "/docs/$pageId", params: { pageId } });
 
   /** Copies the page and its sub-pages. `navigate` opens the copy (header); otherwise the toast offers "Open" (rows). */
   async function duplicate(page: { id: string }, o: { navigate?: boolean } = {}) {
+    const copy = { kind: "copy", sourceId: page.id, titleSuffix: t("pageDetail.copySuffix"), userId: user.id } as const;
+    const shown = showPageChange({ ...copy, copy: { id: `pending:${crypto.randomUUID()}`, pending: true } });
     try {
-      const res = await duplicatePageFn({ data: { pageId: page.id, titleSuffix: t("pageDetail.copySuffix") } });
+      const res = await duplicatePageFn({ data: { pageId: page.id, titleSuffix: copy.titleSuffix } });
+      shown.confirm({ ...copy, copy: { id: res.page.id, pending: false } });
       const skipped = res.skippedCount > 0 ? t("pageDetail.duplicatedSkipped", { count: res.skippedCount }) : undefined;
       if (o.navigate) {
         toast.show({ title: t("pageDetail.duplicated"), description: skipped });
@@ -54,9 +77,10 @@ export function usePageActions(opts: { onChanged?: () => void } = {}) {
           action: { label: t("pageDetail.openCopy"), onClick: () => void open(res.page.id) },
         });
       }
-      await refresh();
+      void refresh();
       return res.page;
     } catch (err) {
+      shown.drop();
       fail(err);
       return null;
     }
@@ -74,14 +98,17 @@ export function usePageActions(opts: { onChanged?: () => void } = {}) {
 
   /** Moves to the trash. `leave` navigates to /docs afterwards (the open page, or one inside it, is gone); Undo then reopens the page. */
   async function trash(page: { id: string; title: string }, o: { leave?: boolean } = {}) {
+    const shown = showPageChange({ kind: "remove", pageId: page.id });
     try {
       await archivePageFn({ data: page.id });
-      if (o.leave) await router.navigate({ to: "/docs" });
-      await refresh();
     } catch (err) {
+      shown.drop();
       fail(err);
       return;
     }
+    // Leave first: reloading while still on the trashed page would reload a page that is gone.
+    shown.confirm();
+    void (o.leave ? router.navigate({ to: "/docs" }) : Promise.resolve()).finally(() => void refresh());
     toast.show({
       title: t("pageDetail.movedToTrash"),
       description: page.title || t("untitled"),
@@ -113,27 +140,17 @@ export function usePageActions(opts: { onChanged?: () => void } = {}) {
   }
 
   async function moveToSpace(pageId: string, space: SpaceTarget, label: string) {
-    try {
-      await movePageToSpaceFn({ data: { pageId, ...space } });
-      toast.show({ title: t("pageDetail.movedTo", { space: label }) });
-      await refresh();
-      return true;
-    } catch (err) {
-      fail(err);
-      return false;
-    }
+    const ok = await apply({ kind: "move", pageId, parentPageId: null, space: ownSpace(space) }, () =>
+      movePageToSpaceFn({ data: { pageId, ...space } }),
+    );
+    if (ok) toast.show({ title: t("pageDetail.movedTo", { space: label }) });
+    return ok;
   }
 
   async function moveUnderPage(pageId: string, parentPageId: string, label: string) {
-    try {
-      await movePageFn({ data: { pageId, parentPageId } });
-      toast.show({ title: t("pageDetail.movedTo", { space: label }) });
-      await refresh();
-      return true;
-    } catch (err) {
-      fail(err);
-      return false;
-    }
+    const ok = await apply({ kind: "move", pageId, parentPageId }, () => movePageFn({ data: { pageId, parentPageId } }));
+    if (ok) toast.show({ title: t("pageDetail.movedTo", { space: label }) });
+    return ok;
   }
 
   /**
@@ -147,37 +164,27 @@ export function usePageActions(opts: { onChanged?: () => void } = {}) {
     drop: { parentPageId: string | null; beforeId?: string; afterId?: string; space?: SpaceTarget; crossesSpace: boolean },
     o: { label: string; reorder: boolean; undoTo?: MoveUndoTarget; onNested?: (parentPageId: string) => void },
   ) {
-    try {
-      if (drop.parentPageId === null && drop.space) {
-        await movePageToSpaceFn({ data: { pageId, ...drop.space, beforeId: drop.beforeId, afterId: drop.afterId } });
-      } else {
-        await movePageFn({ data: { pageId, parentPageId: drop.parentPageId, beforeId: drop.beforeId, afterId: drop.afterId } });
-      }
-    } catch (err) {
-      fail(err);
-      return false;
-    }
-    if (drop.parentPageId) o.onNested?.(drop.parentPageId);
+    const { parentPageId, beforeId, afterId } = drop;
+    const space = parentPageId === null ? drop.space : undefined;
+    if (parentPageId) o.onNested?.(parentPageId);
+    const ok = await apply({ kind: "move", pageId, parentPageId, beforeId, afterId, space: space && ownSpace(space) }, () =>
+      space ? movePageToSpaceFn({ data: { pageId, ...space, beforeId, afterId } }) : movePageFn({ data: { pageId, parentPageId, beforeId, afterId } }),
+    );
+    if (!ok) return false;
     const undoTo = drop.crossesSpace ? undefined : o.undoTo;
     toast.show({
       title: o.reorder ? t("docsTree.dropMoved") : t("pageDetail.movedTo", { space: o.label }),
       action: undoTo
         ? {
             label: t("pageDetail.undo"),
-            onClick: async () => {
-              try {
-                await movePageFn({ data: { pageId, ...undoTo } });
-                await refresh();
-              } catch (err) {
-                fail(err);
-              }
-            },
+            onClick: () => void apply({ kind: "move", pageId, ...undoTo }, () => movePageFn({ data: { pageId, ...undoTo } })),
           }
         : undefined,
     });
-    await refresh();
     return true;
   }
 
-  return { duplicate, copyLink, trash, toggleFavorite, moveToSpace, moveUnderPage, moveByDrop, fail, refresh };
+  const rename = (pageId: string, title: string) => apply({ kind: "rename", pageId, title }, () => updatePageMetaFn({ data: { pageId, title } }));
+
+  return { duplicate, copyLink, trash, rename, toggleFavorite, moveToSpace, moveUnderPage, moveByDrop };
 }

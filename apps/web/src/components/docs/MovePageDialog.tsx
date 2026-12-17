@@ -40,7 +40,7 @@ export function MovePageDialog({
   open: boolean;
   onClose: () => void;
   page: MovePageSubject;
-  onChanged?: () => void;
+  onChanged?: () => Promise<unknown> | void;
 }) {
   const { t } = useTranslation(["docs", "nav", "common"]);
   const shell = useLoaderData({ from: "/_app" });
