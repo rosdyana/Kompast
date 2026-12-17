@@ -1,5 +1,68 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-17",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Every doc in the sidebar now has a ⋯ menu to rename, move, duplicate, copy its link, favorite it, add a page inside, or move it to the trash.",
+          "id": "Setiap dokumen di bilah samping kini punya menu ⋯ untuk mengganti nama, memindahkan, menduplikasi, menyalin tautan, memfavoritkan, menambah halaman di dalamnya, atau membuangnya ke sampah.",
+          "zh-Hant": "側邊欄的每份文件現在都有 ⋯ 選單，可重新命名、移動、建立副本、複製連結、加入最愛、在其中新增頁面，或移至垃圾桶。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Drag docs in the sidebar to reorder them, put them inside another doc, or move them to another section.",
+          "id": "Seret dokumen di bilah samping untuk mengubah urutan, memasukkannya ke dokumen lain, atau memindahkannya ke bagian lain.",
+          "zh-Hant": "在側邊欄拖曳文件，即可調整順序、放進其他文件，或移到其他區段。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Project admins can choose which doc new Sprint Action and Retrospective docs are created under, in the project's settings.",
+          "id": "Admin proyek dapat memilih di dokumen mana dokumen Sprint Action dan Retrospective yang baru dibuat, lewat pengaturan proyek.",
+          "zh-Hant": "專案管理員可以在專案設定中，選擇新的 Sprint Action 與 Retrospective 文件要建立在哪份文件底下。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Click the version number in the sidebar to see what changed in each release.",
+          "id": "Klik nomor versi di bilah samping untuk melihat perubahan di setiap rilis.",
+          "zh-Hant": "點選側邊欄的版本號碼，即可查看每個版本的更新內容。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "\"Move to…\" now lets you search for a doc and move a page under it, not only to the top level of a space.",
+          "id": "\"Pindahkan ke…\" kini memungkinkan Anda mencari dokumen dan memindahkan halaman ke bawahnya, tidak hanya ke tingkat teratas suatu ruang.",
+          "zh-Hant": "「移動到…」現在可以搜尋文件並將頁面移到其底下，不再只能移到空間的最上層。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Duplicating a doc now copies its sub-pages too, and restoring one from the trash brings back the sub-pages deleted with it.",
+          "id": "Menduplikasi dokumen kini ikut menyalin subhalamannya, dan memulihkannya dari sampah juga mengembalikan subhalaman yang terhapus bersamanya.",
+          "zh-Hant": "建立文件副本時現在會一併複製子頁面；從垃圾桶還原文件時，也會一併還原同時刪除的子頁面。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "A copy of a restricted doc now stays restricted to the same people instead of being open to everyone in its space.",
+          "id": "Salinan dokumen yang dibatasi kini tetap dibatasi untuk orang yang sama, tidak lagi terbuka bagi semua orang di ruangnya.",
+          "zh-Hant": "受限文件的副本現在會維持相同的存取限制，不再對空間中的所有人開放。"
+        }
+      }
+    ],
+    "maintenance": 1
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-07",
     "items": [
