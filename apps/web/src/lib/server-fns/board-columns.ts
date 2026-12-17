@@ -1,10 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as z from "zod";
-import { eq, schema } from "@kompast/db";
+import { eq, inArray, schema } from "@kompast/db";
 import {
   createWorkflowStatus,
   deleteBoardColumn,
+  filterAccessiblePages,
+  getSprintDocsParent,
+  listPageTree,
   reorderBoardColumns,
+  requirePageAccess,
+  setSprintDocsParent,
   requireProjectAccess,
   requireProjectAdmin,
   updateBoardColumn,
@@ -108,6 +113,88 @@ export const updateBoardSettingsFn = createServerFn({ method: "POST" })
     await withAuthorizedTenant(ctx, async (tx) => {
       await requireProjectAdmin(tx, { ...ctx, projectId: data.projectId });
       await updateBoardSettings(tx, data);
+    });
+    return { ok: true } as const;
+  });
+
+/** Where a project's new Sprint Hub docs are filed (Project settings > Sprint docs). */
+export const getSprintDocsLocationFn = createServerFn({ method: "GET" })
+  .validator((projectId: string) => projectId)
+  .handler(async ({ data: projectId }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, async (tx) => {
+      await requireProjectAdmin(tx, { ...ctx, projectId });
+      const current = await getSprintDocsParent(tx, projectId);
+      if (current.status === "default") return { status: "default" } as const;
+      if (current.status === "unavailable") return { status: "unavailable", reason: current.reason } as const;
+      const page = current.page;
+      const ancestors: string[] = [];
+      const seen = new Set<string>([page.id]);
+      let parentId = page.parentPageId;
+      while (parentId && !seen.has(parentId) && ancestors.length < 12) {
+        seen.add(parentId);
+        const [parent] = await tx
+          .select({ title: schema.page.title, parentPageId: schema.page.parentPageId })
+          .from(schema.page)
+          .where(eq(schema.page.id, parentId));
+        if (!parent) break;
+        ancestors.unshift(parent.title);
+        parentId = parent.parentPageId;
+      }
+      const scope = page.projectId ? "project" : page.teamId ? "team" : "workspace";
+      return { status: "ok", page: { id: page.id, title: page.title, icon: page.icon }, ancestors, scope } as const;
+    });
+  });
+
+/**
+ * Docs that may hold a project's sprint docs (same row shape as
+ * listMoveTargetsFn): Workspace + this project + the project's team, not
+ * archived, not personal, not restricted, no sprint docs themselves, no
+ * templates, and only ones the caller can edit.
+ */
+export const listSprintDocsParentTargetsFn = createServerFn({ method: "GET" })
+  .validator((projectId: string) => projectId)
+  .handler(async ({ data: projectId }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, async (tx) => {
+      await requireProjectAdmin(tx, { ...ctx, projectId });
+      const [project] = await tx.select({ teamId: schema.project.teamId }).from(schema.project).where(eq(schema.project.id, projectId));
+      if (!project) return [];
+      const all = await listPageTree(tx, ctx.organizationId);
+      const candidates = all.filter(
+        (p) =>
+          !p.privateOwnerId &&
+          p.type !== "template" &&
+          !p.sprintDocProjectId &&
+          (!p.projectId || p.projectId === projectId) &&
+          (!p.teamId || p.teamId === project.teamId),
+      );
+      const restricted = candidates.length
+        ? await tx.selectDistinct({ pageId: schema.pagePermission.pageId }).from(schema.pagePermission).where(inArray(schema.pagePermission.pageId, candidates.map((p) => p.id)))
+        : [];
+      const restrictedIds = new Set(restricted.map((r) => r.pageId));
+      const editable = await filterAccessiblePages(tx, candidates.filter((p) => !restrictedIds.has(p.id)), ctx, "edit");
+      return editable.map((p) => ({
+        id: p.id,
+        title: p.title,
+        icon: p.icon,
+        parentPageId: p.parentPageId,
+        projectId: p.projectId,
+        teamId: p.teamId,
+        privateOwnerId: p.privateOwnerId,
+        isShared: p.sharedWith.length > 0,
+      }));
+    });
+  });
+
+export const setSprintDocsParentFn = createServerFn({ method: "POST" })
+  .validator(z.object({ projectId: z.string().min(1), pageId: z.string().min(1).nullable() }))
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    await withAuthorizedTenant(ctx, async (tx) => {
+      await requireProjectAdmin(tx, { ...ctx, projectId: data.projectId });
+      if (data.pageId) await requirePageAccess(tx, data.pageId, ctx, "edit");
+      await setSprintDocsParent(tx, data);
     });
     return { ok: true } as const;
   });

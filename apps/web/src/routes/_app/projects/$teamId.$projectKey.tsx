@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter, useNavigate, useLoaderData } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, FileText, Inbox, KanbanSquare, Map as MapIcon, Plus, Settings, Table2, Zap } from "lucide-react";
 import { Button } from "@kompast/ui/Button";
 import { Tabs } from "@kompast/ui/Tabs";
@@ -8,6 +8,7 @@ import { useTranslation } from "@kompast/i18n";
 import { cn } from "@/lib/cn";
 import { getProjectBoardFn } from "@/lib/server-fns/projects";
 import { listProjectPagesFn } from "@/lib/server-fns/pages";
+import { DocsDndProvider } from "@/components/docs/DocsDnd";
 import { DocsTree } from "@/components/docs/DocsTree";
 import { ProjectSettingsTab } from "@/components/board/ProjectSettingsTab";
 import { WorkflowsListTab } from "@/components/automation-workflow/WorkflowsListTab";
@@ -142,11 +143,16 @@ function ProjectDocsTab({ projectId }: { projectId: string }) {
   const [pages, setPages] = useState<Awaited<ReturnType<typeof listProjectPagesFn>> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(
+    () =>
+      listProjectPagesFn({ data: projectId })
+        .then(setPages)
+        .catch((err) => setError(err instanceof Error ? err.message : t("genericError"))),
+    [projectId, t],
+  );
   useEffect(() => {
-    listProjectPagesFn({ data: projectId })
-      .then(setPages)
-      .catch((err) => setError(err instanceof Error ? err.message : t("genericError")));
-  }, [projectId, t]);
+    void load();
+  }, [load]);
 
   const newPage = () => createPage({ projectId });
 
@@ -174,7 +180,9 @@ function ProjectDocsTab({ projectId }: { projectId: string }) {
         />
       ) : (
         <div className="rounded-[10px] border border-border bg-surface p-1.5">
-          <DocsTree pages={pages} onAddChild={(parentPageId) => createPage({ parentPageId, projectId })} />
+          <DocsDndProvider pages={pages} onChanged={() => void load()}>
+            <DocsTree pages={pages} onAddChild={(parentPageId) => createPage({ parentPageId, projectId })} onChanged={() => void load()} />
+          </DocsDndProvider>
         </div>
       )}
     </div>

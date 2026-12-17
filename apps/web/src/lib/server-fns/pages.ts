@@ -51,6 +51,10 @@ import {
   recoverDepartedMemberPage,
   requirePageAccess,
   requireCanCopyPage,
+  requireCanMovePage,
+  canCopyPage,
+  duplicatePageTree,
+  collectDescendantIds,
   requireCanManagePageAccess,
   NotFoundError,
   UserFacingError,
@@ -290,20 +294,7 @@ export const movePageFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
     await withAuthorizedTenant(ctx, async (tx) => {
-      await requirePageAccess(tx, data.pageId, ctx, "edit");
-      if (data.parentPageId) await requirePageAccess(tx, data.parentPageId, ctx, "edit");
-      // Dragging under a page in another space changes the page's space.
-      // Into or out of a Private/Shared space that changes who can see it,
-      // so it needs the same right as the Move to… menu (movePageToSpaceFn).
-      if (data.parentPageId) {
-        const [page, parent] = await Promise.all([getPage(tx, data.pageId), getPage(tx, data.parentPageId)]);
-        const crossesPersonal =
-          (page.privateOwnerId || parent.privateOwnerId) &&
-          (page.privateOwnerId !== parent.privateOwnerId || page.projectId !== parent.projectId || page.teamId !== parent.teamId);
-        if (crossesPersonal && !(await canManagePageAccess(tx, data.pageId, ctx))) {
-          throw new ForbiddenError(`Only someone who manages access to page ${data.pageId} can move it there`);
-        }
-      }
+      await requireCanMovePage(tx, data.pageId, { parentPageId: data.parentPageId }, ctx);
       await movePage(tx, data.pageId, data);
     });
     return { ok: true } as const;
@@ -338,8 +329,51 @@ export const duplicatePageFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
     return withAuthorizedTenant(ctx, async (tx) => {
-      await requireCanCopyPage(tx, data.pageId, ctx);
-      return duplicatePage(tx, data.pageId, { actorUserId: ctx.userId, titleSuffix: data.titleSuffix ?? "" });
+      return duplicatePageTree(tx, data.pageId, ctx, { titleSuffix: data.titleSuffix ?? "" });
+    });
+  });
+
+/** What the row/header "⋯" menu may offer for a page. notFound() when the caller can't see it, like getPageDetailFn. */
+export const getPageMenuAccessFn = createServerFn({ method: "GET" })
+  .validator((pageId: string) => pageId)
+  .handler(async ({ data: pageId }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, async (tx) => {
+      if (!(await canAccessPage(tx, pageId, ctx, "view"))) throw notFound();
+      const canEdit = await canAccessPage(tx, pageId, ctx, "edit");
+      const canTrash = canEdit && (await canRemovePage(tx, pageId, ctx, "trash"));
+      const canCopy = await canCopyPage(tx, pageId, ctx);
+      return { canEdit, canTrash, canCopy };
+    });
+  });
+
+/**
+ * Candidate parents for "Move to…": non-archived pages in every space the
+ * caller can edit, minus the page itself and its sub-pages, and minus
+ * personal pages that belong to someone else and weren't shared with the caller.
+ */
+export const listMoveTargetsFn = createServerFn({ method: "GET" })
+  .validator((pageId: string) => pageId)
+  .handler(async ({ data: pageId }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, async (tx) => {
+      if (!(await canAccessPage(tx, pageId, ctx, "view"))) throw notFound();
+      const excluded = new Set([pageId, ...(await collectDescendantIds(tx, pageId))]);
+      const all = await listPageTree(tx, ctx.organizationId);
+      const candidates = all.filter(
+        (p) => !excluded.has(p.id) && (!p.privateOwnerId || p.privateOwnerId === ctx.userId || p.sharedWith.includes(ctx.userId)),
+      );
+      const editable = await filterAccessiblePages(tx, candidates, ctx, "edit");
+      return editable.map((p) => ({
+        id: p.id,
+        title: p.title,
+        icon: p.icon,
+        parentPageId: p.parentPageId,
+        projectId: p.projectId,
+        teamId: p.teamId,
+        privateOwnerId: p.privateOwnerId,
+        isShared: p.sharedWith.length > 0,
+      }));
     });
   });
 
@@ -706,17 +740,24 @@ export const revokePageAccessFn = createServerFn({ method: "POST" })
  * changing access (canManagePageAccess), not just edit.
  */
 export const movePageToSpaceFn = createServerFn({ method: "POST" })
-  .validator(z.object({ pageId: z.string(), projectId: z.string().nullable(), teamId: z.string().nullable(), private: z.boolean().optional() }))
+  .validator(
+    z.object({
+      pageId: z.string(),
+      projectId: z.string().nullable(),
+      teamId: z.string().nullable(),
+      private: z.boolean().optional(),
+      beforeId: z.string().optional(),
+      afterId: z.string().optional(),
+    }),
+  )
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
     return withAuthorizedTenant(ctx, async (tx) => {
-      if (!(await canAccessPage(tx, data.pageId, ctx, "edit"))) throw new ForbiddenError(`No edit access to page ${data.pageId}`);
-      const page = await getPage(tx, data.pageId);
-      if ((data.private || page.privateOwnerId) && !(await canManagePageAccess(tx, data.pageId, ctx))) {
-        throw new ForbiddenError(`Only someone who manages access to page ${data.pageId} can move it between private and shared spaces`);
-      }
+      await requireCanMovePage(tx, data.pageId, { parentPageId: null, space: { projectId: data.projectId, teamId: data.teamId, private: data.private } }, ctx);
       await movePage(tx, data.pageId, {
         parentPageId: null,
+        beforeId: data.beforeId,
+        afterId: data.afterId,
         space: { projectId: data.projectId, teamId: data.teamId, privateOwnerId: data.private ? ctx.userId : null },
       });
       return { ok: true } as const;

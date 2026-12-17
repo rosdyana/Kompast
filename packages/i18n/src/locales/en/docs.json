@@ -9,7 +9,14 @@
     "addChild": "Add a page inside",
     "expand": "Expand",
     "collapse": "Collapse",
-    "noPagesInside": "No pages inside"
+    "noPagesInside": "No pages inside",
+    "rename": "Rename",
+    "renameLabel": "Page title",
+    "dropMoved": "Page moved",
+    "dropConfirmTitle": "Move to {{space}}?",
+    "dropConfirmBody": "\"{{title}}\" and its sub-pages will move to {{space}}. Who can see them will change to match that place.",
+    "dropConfirmPrivate": "Public links to it stop working and nobody else can open it.",
+    "dropConfirmAction": "Move"
   },
   "editor": {
     "aiWritingPlaceholder": "AI is writing…",
@@ -130,7 +137,19 @@
       "comment": "Can comment",
       "edit": "Can edit",
       "full": "Full access"
-    }
+    },
+    "openCopy": "Open",
+    "duplicatedSkipped_one": "{{count}} restricted sub-page was not copied.",
+    "duplicatedSkipped_other": "{{count}} restricted sub-pages were not copied.",
+    "moveDialogTitle": "Move page",
+    "moveSearchPlaceholder": "Search spaces and pages…",
+    "moveSpaces": "Spaces",
+    "movePages": "Pages",
+    "moveNoResults": "Nothing matches.",
+    "moveLoadFailed": "Couldn't load the pages you can move this into.",
+    "moveConfirm": "Move",
+    "moveCurrent": "Current location",
+    "moveSpaceChangeNote": "This moves the page to a different space, so the people who can see it will change."
   },
   "index": {
     "newPageButton": "New page",

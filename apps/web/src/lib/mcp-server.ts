@@ -104,6 +104,8 @@ import {
   removePagePermission,
   type Tx,
   requireCanCopyPage,
+  requireCanMovePage,
+  duplicatePageTree,
   requireWorkflowManager,
 } from "@kompast/core";
 import type { ApiAuthContext } from "@/lib/api-auth";
@@ -1400,27 +1402,16 @@ export function buildMcpServer(ctx: ApiAuthContext) {
       tool(ctx, "pages:write", () =>
         withAuthorizedTenant(ctx, async (tx) => {
           const page = await resolvePage(tx, ctx, args.pageId, "edit");
-          // Into or out of a Private/Shared space changes who can see the
-          // page, so it needs the right to change its access, not just edit
-          // (same rule as the UI's Move to… and drag-to-nest).
-          const requireManage = async () => {
-            if (!(await canManagePageAccess(tx, page.id, ctx))) {
-              throw new ForbiddenError(`Only someone who manages access to page ${page.id} can move it into or out of a private space`);
-            }
-          };
           if (args.parentPageId) {
             if (args.projectKey || args.teamId || args.private) throw new ApiError(400, "Bad Request", "Give parentPageId or a target space, not both");
             const parent = await resolvePage(tx, ctx, args.parentPageId, "edit");
-            const crossesPersonal =
-              (page.privateOwnerId || parent.privateOwnerId) &&
-              (page.privateOwnerId !== parent.privateOwnerId || page.projectId !== parent.projectId || page.teamId !== parent.teamId);
-            if (crossesPersonal) await requireManage();
+            await requireCanMovePage(tx, page.id, { parentPageId: parent.id }, ctx);
             await movePage(tx, page.id, { parentPageId: parent.id });
             return { ok: true };
           }
           const projectId = args.projectKey ? (await resolveProject(tx, ctx.organizationId, args.projectKey)).id : null;
           if (args.teamId) await requireTeamMember(tx, { ...ctx, teamId: args.teamId });
-          if (args.private || page.privateOwnerId) await requireManage();
+          await requireCanMovePage(tx, page.id, { parentPageId: null, space: { projectId, teamId: args.teamId ?? null, private: !!args.private } }, ctx);
           await movePage(tx, page.id, {
             parentPageId: null,
             space: { projectId, teamId: args.teamId ?? null, privateOwnerId: args.private ? ctx.userId : null },
@@ -1433,7 +1424,7 @@ export function buildMcpServer(ctx: ApiAuthContext) {
   server.registerTool(
     "duplicate_page",
     {
-      description: "Copy a page (content included) next to the original, or create a new page from a template by passing a template's id (see list_templates) and parentPageId.",
+      description: "Copy a page (content included, and its sub-pages; restricted sub-pages you cannot copy are skipped) next to the original, or create a new page from a template by passing a template's id (see list_templates) and parentPageId.",
       inputSchema: { pageId: z.string().min(1), parentPageId: z.string().nullable().optional(), titleSuffix: z.string().optional() },
     },
     (args) =>
@@ -1443,11 +1434,12 @@ export function buildMcpServer(ctx: ApiAuthContext) {
           // Shared with duplicatePageFn: a restricted source needs canManagePageAccess (the copy has no access list).
           await requireCanCopyPage(tx, source.id, ctx);
           if (args.parentPageId) await resolvePage(tx, ctx, args.parentPageId, "edit");
-          const copy = await duplicatePage(tx, source.id, {
-            actorUserId: ctx.userId,
-            parentPageId: args.parentPageId,
-            titleSuffix: args.titleSuffix ?? (source.type === "template" ? "" : " (copy)"),
-          });
+          const titleSuffix = args.titleSuffix ?? (source.type === "template" ? "" : " (copy)");
+          // Templates stay single-page; an ordinary doc is copied with its sub-pages.
+          const copy =
+            source.type === "template"
+              ? await duplicatePage(tx, source.id, { actorUserId: ctx.userId, parentPageId: args.parentPageId, titleSuffix })
+              : (await duplicatePageTree(tx, source.id, ctx, { parentPageId: args.parentPageId, titleSuffix })).page;
           return serializePage(copy);
         }),
       )(),

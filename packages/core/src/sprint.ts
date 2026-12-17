@@ -5,6 +5,7 @@ import { getDefaultActiveStatusId } from "./board";
 import { createPage, duplicatePage, updatePageMeta, archivePage } from "./page";
 import { rankBetween } from "./rank";
 import { archiveIssue } from "./issue";
+import { resolveSprintDocsTarget } from "./sprint-docs";
 import { NotFoundError, UserFacingError } from "./errors";
 
 const CYCLE_DAYS: Record<string, number> = { "1w": 7, "2w": 14, "3w": 21, "4w": 28 };
@@ -38,7 +39,9 @@ async function createLinkedMinutesPage(
   const [board] = await tx.select({ projectId: schema.board.projectId }).from(schema.board).where(eq(schema.board.id, input.boardId));
   if (!board) return;
 
-  const title = `Sprint ${input.number} — Sprint Action`;
+  const target = await resolveSprintDocsTarget(tx, board.projectId);
+  const title = `${target?.titlePrefix ?? ""}Sprint ${input.number} — Sprint Action`;
+  const filing = target ? { parentPageId: target.parentPageId } : { projectId: board.projectId };
 
   const [project] = await tx.select({ sprintMinutesTemplatePageId: schema.project.sprintMinutesTemplatePageId }).from(schema.project).where(eq(schema.project.id, board.projectId));
   const templateId = project?.sprintMinutesTemplatePageId;
@@ -47,7 +50,13 @@ async function createLinkedMinutesPage(
     : [];
 
   if (templateId && templateExists) {
-    const minutesPage = await duplicatePage(tx, templateId, { actorUserId: input.actorUserId, sprintId: input.sprintId, titleSuffix: "" });
+    const minutesPage = await duplicatePage(tx, templateId, {
+      actorUserId: input.actorUserId,
+      sprintId: input.sprintId,
+      sprintDocProjectId: board.projectId,
+      titleSuffix: "",
+      ...(target ? { parentPageId: target.parentPageId } : {}),
+    });
     await updatePageMeta(tx, minutesPage.id, { title });
     return;
   }
@@ -59,8 +68,9 @@ async function createLinkedMinutesPage(
   // packages/core free of that dependency, same as the template path above.
   await createPage(tx, {
     organizationId: input.organizationId,
-    projectId: board.projectId,
+    ...filing,
     sprintId: input.sprintId,
+    sprintDocProjectId: board.projectId,
     title,
     actorUserId: input.actorUserId,
   });
@@ -80,7 +90,8 @@ async function createLinkedRetroPage(
   const [board] = await tx.select({ projectId: schema.board.projectId }).from(schema.board).where(eq(schema.board.id, input.boardId));
   if (!board) return;
 
-  const title = `Sprint ${input.number} — Retrospective`;
+  const target = await resolveSprintDocsTarget(tx, board.projectId);
+  const title = `${target?.titlePrefix ?? ""}Sprint ${input.number} — Retrospective`;
 
   const [project] = await tx.select({ sprintRetroTemplatePageId: schema.project.sprintRetroTemplatePageId }).from(schema.project).where(eq(schema.project.id, board.projectId));
   const templateId = project?.sprintRetroTemplatePageId;
@@ -90,7 +101,12 @@ async function createLinkedRetroPage(
 
   let retroPage;
   if (templateId && templateExists) {
-    retroPage = await duplicatePage(tx, templateId, { actorUserId: input.actorUserId, projectId: board.projectId, titleSuffix: "" });
+    retroPage = await duplicatePage(tx, templateId, {
+      actorUserId: input.actorUserId,
+      ...(target ? { parentPageId: target.parentPageId } : { projectId: board.projectId }),
+      sprintDocProjectId: board.projectId,
+      titleSuffix: "",
+    });
     await updatePageMeta(tx, retroPage.id, { title });
   } else {
     // No template configured (or it's since been deleted) — still guarantee
@@ -98,7 +114,8 @@ async function createLinkedRetroPage(
     // pre-seeded with Went Well/To Improve/Action Items headings.
     retroPage = await createPage(tx, {
       organizationId: input.organizationId,
-      projectId: board.projectId,
+      ...(target ? { parentPageId: target.parentPageId } : { projectId: board.projectId }),
+      sprintDocProjectId: board.projectId,
       title,
       actorUserId: input.actorUserId,
     });
@@ -753,7 +770,7 @@ export async function deleteSprint(tx: Tx, input: DeleteSprintInput): Promise<vo
     .from(schema.page)
     .where(eq(schema.page.sprintId, input.sprintId));
   if (minutesPages.length > 0) {
-    await tx.update(schema.page).set({ sprintId: null }).where(inArray(schema.page.id, minutesPages.map((p) => p.id)));
+    await tx.update(schema.page).set({ sprintId: null, sprintDocProjectId: null }).where(inArray(schema.page.id, minutesPages.map((p) => p.id)));
   }
 
   const pageIdsToArchive = minutesPages.filter((p) => !p.archivedAt).map((p) => p.id);
@@ -763,6 +780,9 @@ export async function deleteSprint(tx: Tx, input: DeleteSprintInput): Promise<vo
       .from(schema.page)
       .where(eq(schema.page.id, sprint.retroPageId));
     if (retro && !retro.archivedAt) pageIdsToArchive.push(retro.id);
+  }
+  if (sprint.retroPageId) {
+    await tx.update(schema.page).set({ sprintDocProjectId: null }).where(eq(schema.page.id, sprint.retroPageId));
   }
   for (const pageId of pageIdsToArchive) {
     await archivePage(tx, pageId);

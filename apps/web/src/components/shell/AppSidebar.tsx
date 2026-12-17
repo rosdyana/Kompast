@@ -39,6 +39,8 @@ import { authClient } from "@/lib/auth-client";
 import { assignProjectToTeamFn } from "@/lib/server-fns/projects";
 import { setLocaleFn } from "@/lib/server-fns/locale";
 import { cn } from "@/lib/cn";
+import { DocsDndProvider, useSpaceDrop } from "@/components/docs/DocsDnd";
+import type { SpaceDest } from "@/components/docs/tree-drop";
 import { DocsTree, PageIcon, type DocsTreePage } from "@/components/docs/DocsTree";
 import { CompassMark, ProjectIcon } from "./ProjectIcon";
 import { useWorkbench } from "./WorkbenchContext";
@@ -137,9 +139,10 @@ function SidebarFooter({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-function SectionHeader({ label, children }: { label: string; children?: ReactNode }) {
+function SectionHeader({ label, children, drop }: { label: string; children?: ReactNode; drop?: SpaceDest }) {
+  const target = useSpaceDrop(drop ?? null);
   return (
-    <div className="group/section flex h-7 items-center gap-1 pl-2 pr-1 pt-2">
+    <div ref={target.setNodeRef} className={cn("group/section flex h-7 items-center gap-1 pl-2 pr-1 pt-2", target.className)}>
       <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-3">{label}</span>
       <div className="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/section:opacity-100">{children}</div>
     </div>
@@ -147,9 +150,10 @@ function SectionHeader({ label, children }: { label: string; children?: ReactNod
 }
 
 /** A quieter, smaller SectionHeader for the Projects/Docs groups inside a team. */
-function SubgroupHeader({ label, children }: { label: string; children?: ReactNode }) {
+function SubgroupHeader({ label, children, drop }: { label: string; children?: ReactNode; drop?: SpaceDest }) {
+  const target = useSpaceDrop(drop ?? null);
   return (
-    <div className="group/section flex h-6 items-center gap-1 pl-2 pr-1 pt-1">
+    <div ref={target.setNodeRef} className={cn("group/section flex h-6 items-center gap-1 pl-2 pr-1 pt-1", target.className)}>
       <span className="min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-[0.04em] text-text-3">{label}</span>
       <div className="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/section:opacity-100">{children}</div>
     </div>
@@ -339,6 +343,9 @@ function TeamGroup({
   // Bulk Notion import into a team space is team-admin only (core
   // requirePageImportTarget) — the same people canManageTeam already covers.
   const canImport = canManageTeam;
+  const teamDrop: SpaceDest | undefined = pages ? { projectId: null, teamId: team.id } : undefined;
+  // The empty-state button is a second target for the same space; only one of the two is ever mounted.
+  const teamEmptyDrop = useSpaceDrop(pages && pages.length === 0 ? teamDrop! : null, "empty");
 
   return (
     <div>
@@ -379,7 +386,7 @@ function TeamGroup({
           ))}
           {pages && (
             <>
-              <SubgroupHeader label={t("teamDocs")}>
+              <SubgroupHeader label={t("teamDocs")} drop={teamDrop}>
                 {canImport && (
                   <HoverAction label={t("importToTeam")} onClick={() => openNotionImport({ team: team.id })}>
                     <FileDown size={13} strokeWidth={1.75} />
@@ -392,7 +399,12 @@ function TeamGroup({
               {pages.length > 0 ? (
                 <DocsTree pages={pages} onAddChild={(parentPageId) => createPage({ parentPageId })} />
               ) : (
-                <button type="button" onClick={() => createPage({ teamId: team.id })} className={cn(row, "text-text-3")}>
+                <button
+                  ref={teamEmptyDrop.setNodeRef}
+                  type="button"
+                  onClick={() => createPage({ teamId: team.id })}
+                  className={cn(row, "text-text-3", teamEmptyDrop.className)}
+                >
                   <FileText size={14} strokeWidth={1.75} className="w-[18px] flex-none" />
                   <span className="truncate">{t("newTeamDoc")}</span>
                 </button>
@@ -512,6 +524,25 @@ function WorkspaceMenu({ shell }: { shell: SidebarShellData }) {
   );
 }
 
+/** Empty Private section: "new private page", and the drop target for moving a doc into Private. */
+function PrivateEmptyButton() {
+  const { t } = useTranslation("nav");
+  const { createPage } = useWorkbench();
+  const drop = useSpaceDrop({ projectId: null, teamId: null, private: true }, "empty");
+  return (
+    <button
+      ref={drop.setNodeRef}
+      type="button"
+      onClick={() => createPage({ private: true })}
+      className={cn(row, "text-text-3", drop.className)}
+      title={t("privateDocsHint")}
+    >
+      <Lock size={14} strokeWidth={1.75} className="w-[18px] flex-none" />
+      <span className="truncate">{t("newPrivatePage")}</span>
+    </button>
+  );
+}
+
 export function AppSidebar({ shell }: { shell: SidebarShellData }) {
   const { t } = useTranslation("nav");
   const { openPalette, openCreateIssue, createPage, openNotionImport } = useWorkbench();
@@ -579,6 +610,7 @@ export function AppSidebar({ shell }: { shell: SidebarShellData }) {
       </div>
 
       <nav aria-label={t("mainNavigation")} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <DocsDndProvider pages={shell.pages}>
         {favorites.length > 0 && (
           <div className="mb-2">
             <SectionHeader label={t("favorites")} />
@@ -628,7 +660,7 @@ export function AppSidebar({ shell }: { shell: SidebarShellData }) {
         </div>
 
         <div>
-          <SectionHeader label={t("workspaceDocs")}>
+          <SectionHeader label={t("workspaceDocs")} drop={{ projectId: null, teamId: null }}>
             {/* Bulk import into everyone's docs is admin-only; the server enforces it too. */}
             {(shell.isAdmin || shell.isSuperAdmin) && (
               <HoverAction label={t("importToWorkspace")} onClick={() => openNotionImport("workspace")}>
@@ -648,13 +680,13 @@ export function AppSidebar({ shell }: { shell: SidebarShellData }) {
 
         {sharedPages.length > 0 && (
           <div className="mt-2">
-            <SectionHeader label={t("sharedDocs")} />
+            <SectionHeader label={t("sharedDocs")} drop={{ projectId: null, teamId: null, shared: true }} />
             <DocsTree pages={sharedPages} onAddChild={(parentPageId) => createPage({ parentPageId })} />
           </div>
         )}
 
         <div className="mt-2">
-          <SectionHeader label={t("privateDocs")}>
+          <SectionHeader label={t("privateDocs")} drop={{ projectId: null, teamId: null, private: true }}>
             <HoverAction label={t("importToPrivate")} onClick={() => openNotionImport("private")}>
               <FileDown size={13} strokeWidth={1.75} />
             </HoverAction>
@@ -666,12 +698,10 @@ export function AppSidebar({ shell }: { shell: SidebarShellData }) {
           {privatePages.length > 0 ? (
             <DocsTree pages={privatePages} onAddChild={(parentPageId) => createPage({ parentPageId })} />
           ) : (
-            <button type="button" onClick={() => createPage({ private: true })} className={cn(row, "text-text-3")} title={t("privateDocsHint")}>
-              <Lock size={14} strokeWidth={1.75} className="w-[18px] flex-none" />
-              <span className="truncate">{t("newPrivatePage")}</span>
-            </button>
+            <PrivateEmptyButton />
           )}
         </div>
+        </DocsDndProvider>
       </nav>
 
       <SidebarFooter isAdmin={shell.isAdmin} />

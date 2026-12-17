@@ -2,7 +2,6 @@ import { createFileRoute, ClientOnly, Link, useRouter, useLoaderData } from "@ta
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Building2,
-  Check,
   Copy,
   CopyPlus,
   FileDown,
@@ -27,7 +26,7 @@ import { Button, IconButton } from "@kompast/ui/Button";
 import { Avatar } from "@kompast/ui/Avatar";
 import { Badge } from "@kompast/ui/Badge";
 import { Popover } from "@kompast/ui/Popover";
-import { MenuItem, MenuLabel, MenuList, MenuSeparator } from "@kompast/ui/Menu";
+import { MenuItem, MenuList, MenuSeparator } from "@kompast/ui/Menu";
 import { NativeSelect } from "@kompast/ui/Input";
 import { useToast } from "@kompast/ui/Toast";
 import { useTranslation, type SupportedLocale } from "@kompast/i18n";
@@ -35,10 +34,6 @@ import {
   getPageDetailFn,
   updatePageMetaFn,
   createPageFn,
-  archivePageFn,
-  restorePageFn,
-  duplicatePageFn,
-  toggleFavoritePageFn,
   addPageCommentFn,
   updatePageCommentFn,
   listPageCommentRevisionsFn,
@@ -50,12 +45,13 @@ import {
   getPageAccessFn,
   grantPageAccessFn,
   revokePageAccessFn,
-  movePageToSpaceFn,
 } from "@/lib/server-fns/pages";
 import { resolveIssueByKeyFn } from "@/lib/server-fns/issue-detail";
 import { DocEditor, type DocEditorHandle } from "@/components/docs/Editor";
 import { VersionHistoryDialog } from "@/components/docs/VersionHistory";
 import { PageIcon } from "@/components/docs/DocsTree";
+import { MovePageDialog } from "@/components/docs/MovePageDialog";
+import { usePageActions } from "@/components/docs/usePageActions";
 import { relativeTime } from "@/components/docs/relative-time";
 import { fullDateTime } from "@/components/issues/time";
 import { ProjectIcon } from "@/components/shell/ProjectIcon";
@@ -107,6 +103,7 @@ function DocPageBody({ data }: { data: PageData }) {
   const shell = useLoaderData({ from: "/_app" });
   const router = useRouter();
   const toast = useToast();
+  const actions = usePageActions();
 
   const [title, setTitle] = useState(data.page.title);
   const [icon, setIcon] = useState<string | null>(data.page.icon);
@@ -114,7 +111,18 @@ function DocPageBody({ data }: { data: PageData }) {
   const [isTemplate, setIsTemplate] = useState(data.page.type === "template");
   const [fullWidth, setFullWidth] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [editor, setEditor] = useState<DocEditorHandle | null>(null);
+
+  // A rename or favorite done elsewhere (the sidebar) arrives as new loader
+  // data; these only fire when the loader value itself changes, so text being
+  // typed in the title field isn't overwritten by an unrelated re-render.
+  useEffect(() => {
+    setTitle(data.page.title);
+  }, [data.page.title]);
+  useEffect(() => {
+    setFavorited(data.isFavorited);
+  }, [data.isFavorited]);
   // Reads the live editor when the user clicks Translate: the page is collaboratively edited, so the translation is a
   // snapshot of that moment. Read-only: the translated view never writes into the document.
   const translation = useContentTranslation({ content: () => editor?.document ?? [], title, sourceKey: data.page.id });
@@ -150,9 +158,8 @@ function DocPageBody({ data }: { data: PageData }) {
   }
 
   async function toggleFavorite() {
-    const res = await toggleFavoritePageFn({ data: data.page.id });
-    setFavorited(res.favorited);
-    await router.invalidate();
+    const next = await actions.toggleFavorite(data.page.id);
+    if (next !== null) setFavorited(next);
   }
 
   async function toggleTemplate() {
@@ -162,50 +169,9 @@ function DocPageBody({ data }: { data: PageData }) {
     await router.invalidate();
   }
 
-  async function duplicate() {
-    const copy = await duplicatePageFn({ data: { pageId: data.page.id, titleSuffix: t("pageDetail.copySuffix") } });
-    toast.show({ title: t("pageDetail.duplicated") });
-    await router.navigate({ to: "/docs/$pageId", params: { pageId: copy.id } });
-    await router.invalidate();
-  }
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      toast.show({ title: t("pageDetail.linkCopied") });
-    } catch {
-      toast.show({ tone: "error", title: window.location.href });
-    }
-  }
-
-  async function moveToSpace(space: SpaceTarget, label: string) {
-    try {
-      await movePageToSpaceFn({ data: { pageId: data.page.id, ...space } });
-      toast.show({ title: t("pageDetail.movedTo", { space: label }) });
-      await router.invalidate();
-    } catch (err) {
-      toast.show({ tone: "error", title: t("common:somethingWentWrong"), description: err instanceof Error ? err.message : undefined });
-    }
-  }
-
-  async function moveToTrash() {
-    const pageId = data.page.id;
-    await archivePageFn({ data: pageId });
-    await router.navigate({ to: "/docs" });
-    await router.invalidate();
-    toast.show({
-      title: t("pageDetail.movedToTrash"),
-      description: data.page.title || t("untitled"),
-      action: {
-        label: t("pageDetail.undo"),
-        onClick: async () => {
-          await restorePageFn({ data: pageId });
-          await router.navigate({ to: "/docs/$pageId", params: { pageId } });
-          await router.invalidate();
-        },
-      },
-    });
-  }
+  const duplicate = () => actions.duplicate(data.page, { navigate: true });
+  const copyLink = () => actions.copyLink(data.page.id);
+  const moveToTrash = () => actions.trash(data.page, { leave: true });
 
   // ── Topbar chrome ────────────────────────────────────────────────────
   const crumbs: Crumb[] = [];
@@ -274,8 +240,7 @@ function DocPageBody({ data }: { data: PageData }) {
             onToggleFullWidth={toggleFullWidth}
             canTrash={data.canTrash}
             onTrash={moveToTrash}
-            currentSpace={{ projectId: data.page.projectId, teamId: data.page.teamId, private: !!data.page.privateOwnerId && data.page.sharedWith.length === 0 }}
-            onMove={moveToSpace}
+            onMove={() => setMoveOpen(true)}
           />
         </div>
       ),
@@ -349,6 +314,21 @@ function DocPageBody({ data }: { data: PageData }) {
       <div className="print:hidden">
         <CommentsSection data={data} intlLocale={intlLocale} />
       </div>
+
+      {moveOpen && (
+        <MovePageDialog
+          open
+          onClose={() => setMoveOpen(false)}
+          page={{
+            id: data.page.id,
+            parentPageId: data.page.parentPageId,
+            projectId: data.page.projectId,
+            teamId: data.page.teamId,
+            privateOwnerId: data.page.privateOwnerId,
+            sharedWith: data.page.sharedWith,
+          }}
+        />
+      )}
 
       <VersionHistoryDialog
         open={historyOpen}
@@ -619,8 +599,6 @@ function SharePopover({ data }: { data: PageData }) {
 }
 
 type PageAccess = Awaited<ReturnType<typeof getPageAccessFn>>;
-/** A "Move to…" destination: Workspace (all null), a team, a project, or the viewer's own Private space. */
-type SpaceTarget = { projectId: string | null; teamId: string | null; private?: boolean };
 type PageRole = "view" | "comment" | "edit" | "full";
 const PAGE_ROLES: PageRole[] = ["view", "comment", "edit", "full"];
 
@@ -813,13 +791,10 @@ function MoreMenu(props: {
   onHistory: () => void;
   onToggleFullWidth: () => void;
   onTrash: () => void;
-  currentSpace: SpaceTarget;
-  onMove: (space: SpaceTarget, label: string) => void;
+  onMove: () => void;
 }) {
   const { t } = useTranslation(["docs", "nav"]);
-  const shell = useLoaderData({ from: "/_app" });
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"main" | "move">("main");
   const ref = useRef<HTMLButtonElement>(null);
   const run = (fn: () => void) => () => {
     setOpen(false);
@@ -837,57 +812,18 @@ function MoreMenu(props: {
       window.print();
     }, 50);
   };
-  // Only spaces the viewer can actually see: RLS would reject a move into
-  // anything else anyway (locked teams never appear; projects are already
-  // RLS-filtered in the shell).
-  const destinations: { key: string; label: string; icon: ReactNode; space: SpaceTarget }[] = [
-    { key: "workspace", label: t("nav:workspaceDocs"), icon: <Building2 size={15} />, space: { projectId: null, teamId: null } },
-    { key: "private", label: t("nav:privateDocs"), icon: <Lock size={15} />, space: { projectId: null, teamId: null, private: true } },
-    ...shell.teams
-      .filter((tm) => !tm.locked)
-      .map((tm) => ({ key: `team:${tm.id}`, label: tm.name, icon: <UsersRound size={15} />, space: { projectId: null, teamId: tm.id } })),
-    ...shell.projects.map((p) => ({
-      key: `project:${p.id}`,
-      label: p.name,
-      icon: <ProjectIcon projectKey={p.key} size={15} />,
-      space: { projectId: p.id, teamId: null },
-    })),
-  ];
-  const isCurrent = (space: SpaceTarget) =>
-    space.projectId === props.currentSpace.projectId && space.teamId === props.currentSpace.teamId && !!space.private === !!props.currentSpace.private;
   return (
     <>
       <IconButton
         ref={ref}
         aria-label={t("pageDetail.moreActions")}
         title={t("pageDetail.moreActions")}
-        onClick={() => {
-          setView("main");
-          setOpen(!open);
-        }}
+        onClick={() => setOpen(!open)}
         aria-expanded={open}
       >
         <MoreHorizontal size={18} strokeWidth={1.75} />
       </IconButton>
-      <Popover open={open && view === "move"} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end" width={248} role="menu">
-        <MenuList>
-          <MenuLabel>{t("pageDetail.moveTo")}</MenuLabel>
-          <div className="max-h-[320px] overflow-y-auto">
-            {destinations.map((d) => (
-              <MenuItem
-                key={d.key}
-                icon={d.icon}
-                selected={isCurrent(d.space)}
-                hint={isCurrent(d.space) ? <Check size={14} /> : undefined}
-                onClick={isCurrent(d.space) ? () => setOpen(false) : run(() => props.onMove(d.space, d.label))}
-              >
-                {d.label}
-              </MenuItem>
-            ))}
-          </div>
-        </MenuList>
-      </Popover>
-      <Popover open={open && view === "main"} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end" width={248} role="menu">
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end" width={248} role="menu">
         <MenuList>
           <MenuItem icon={<Link2 size={15} />} onClick={run(props.onCopyLink)}>
             {t("pageDetail.copyLink")}
@@ -907,7 +843,7 @@ function MoreMenu(props: {
             {t("pageDetail.exportPdf")}
           </MenuItem>
           {props.canEdit && (
-            <MenuItem icon={<FolderInput size={15} />} onClick={() => setView("move")}>
+            <MenuItem icon={<FolderInput size={15} />} onClick={run(props.onMove)}>
               {t("pageDetail.moveTo")}
             </MenuItem>
           )}

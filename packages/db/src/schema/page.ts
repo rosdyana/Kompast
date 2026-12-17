@@ -62,6 +62,16 @@ export const page = pgTable(
     sharedWith: text("shared_with").array().notNull().default(sql`'{}'::text[]`),
     /** Null = not a sprint's meeting-minutes doc. Set once, at creation, by createSprint. */
     sprintId: text("sprint_id").references(() => sprint.id, { onDelete: "cascade" }),
+    /**
+     * Set on a sprint's Action and Retrospective docs at creation: the project
+     * whose people must keep being able to see the page. It lives on the page,
+     * not only on the sprint, because a sprint row is RLS-hidden from people
+     * outside the project's team, yet a sprint doc filed under a Workspace page
+     * is visible (and movable) to them, so the move guard in
+     * packages/core/src/page.ts can't look the sprint up. Null on every ordinary
+     * page, including user duplicates of a sprint doc.
+     */
+    sprintDocProjectId: text("sprint_doc_project_id").references(() => project.id, { onDelete: "set null" }),
     parentPageId: text("parent_page_id"),
     title: text("title").notNull().default(""),
     icon: text("icon"),
@@ -78,6 +88,7 @@ export const page = pgTable(
     index("page_parent_idx").on(t.parentPageId),
     index("page_project_idx").on(t.projectId),
     index("page_sprint_idx").on(t.sprintId),
+    index("page_sprint_doc_project_idx").on(t.sprintDocProjectId),
     index("page_team_idx").on(t.teamId),
     index("page_private_owner_idx").on(t.privateOwnerId),
     index("page_shared_with_idx").using("gin", t.sharedWith),

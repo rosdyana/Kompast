@@ -35,6 +35,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - `@mention` people in a doc body or a doc comment: they get a notification if they can see the page. Comments render the same rich text as issue comments.
 - `@`-mention an issue in a doc body (by key or title), or paste an issue link from this instance, and it becomes an issue chip. The paste is resolved with the reader's own visibility, so an issue they can't see stays a plain link. Board cards, table and backlog rows, and embedded board views have a Copy link action.
 - Team docs: any team member can write one; members can trash or delete only their own, team admins any.
+- Every sidebar doc row has a **⋯** menu: rename (inline), add a page inside, **Move to…** (a searchable picker of spaces and other docs, so a page can become a sub-page), duplicate (sub-pages included), copy link, favorite, and move to trash with undo. Restoring a trashed page brings back the sub-pages trashed with it. Rows also drag and drop: drop on the middle of a row to nest, on its top or bottom edge to reorder, or on a section header to move to that space's top level (a drop that changes space asks for confirmation).
 - The sidebar updates live: pages, projects and teams others create, rename, move or trash show up without a refresh.
 
 ### Boards & sprints
@@ -42,6 +43,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - Kanban boards with configurable sprint cycles and assignee swimlanes.
 - Stuck-card highlighting: set "stuck after N days" on a column and cards that have sat in that status longer get an amber badge.
 - Sprint table with inline editing and multi-column sort.
+- Sprint docs location: a project admin can pick a doc (Project settings → Sprint docs) under which new Sprint Action and Retrospective docs are created, instead of the project root; existing docs stay where they are.
 - Per-issue checklists, worklogs, issue links and watchers. The issue page's "Linked work items" section lists links by relation (blocks / is blocked by, relates to, duplicates, clones) and adds or removes them.
 - The inline "+ Add issue" on the board and backlog has an issue-type picker (defaults to Task), and assignee swimlanes show a card count in every status cell.
 - Burndown and cumulative-flow reports, velocity history and an epic roadmap.

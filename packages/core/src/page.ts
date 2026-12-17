@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, isNotNull, schema } from "@kompast/db";
+import { and, desc, eq, inArray, isNull, isNotNull, ne, schema } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
 import { rankBetween } from "./rank";
@@ -13,6 +13,8 @@ export interface CreatePageInput {
   /** Private space: the one user who can see it. Callers set it to the actor — RLS rejects anyone else. */
   privateOwnerId?: string | null;
   sprintId?: string | null;
+  /** Marks a sprint's Action/Retrospective doc with its project (see page.sprintDocProjectId). Only sprint creation sets it. */
+  sprintDocProjectId?: string | null;
   parentPageId?: string | null;
   title?: string;
   icon?: string;
@@ -90,21 +92,58 @@ async function resolveSpace(tx: Tx, parentPageId: string | null, requested: Part
   return parent;
 }
 
-/** Siblings share the same (space, parentPageId) — a new page always lands last among them. */
-async function nextSiblingRank(tx: Tx, space: PageSpace, parentPageId: string | null) {
-  const conditions = [
+/** Siblings share the same (space, parentPageId). */
+function siblingConditions(space: PageSpace, parentPageId: string | null) {
+  return [
     parentPageId ? eq(schema.page.parentPageId, parentPageId) : isNull(schema.page.parentPageId),
     space.projectId ? eq(schema.page.projectId, space.projectId) : isNull(schema.page.projectId),
     space.teamId ? eq(schema.page.teamId, space.teamId) : isNull(schema.page.teamId),
     space.privateOwnerId ? eq(schema.page.privateOwnerId, space.privateOwnerId) : isNull(schema.page.privateOwnerId),
   ];
+}
+
+/** A new page always lands last among its siblings. */
+async function nextSiblingRank(tx: Tx, space: PageSpace, parentPageId: string | null) {
   const [last] = await tx
     .select({ rank: schema.page.rank })
     .from(schema.page)
-    .where(and(...conditions))
-    .orderBy(desc(schema.page.rank))
+    .where(and(...siblingConditions(space, parentPageId)))
+    .orderBy(desc(schema.page.rank), desc(schema.page.id))
     .limit(1);
   return rankBetween(last?.rank ?? null, null);
+}
+
+/**
+ * Rank for a page dropped next to `neighbourId` among the target siblings
+ * (archived ones included, the moved page excluded). Lands directly after the
+ * neighbour (`side: "after"`) or directly before it. Tied sibling ranks
+ * (legacy data) are repaired by re-ranking the siblings in order first.
+ */
+async function rankNextTo(tx: Tx, space: PageSpace, parentPageId: string | null, movedId: string, neighbourId: string, side: "after" | "before") {
+  const siblings = await tx
+    .select({ id: schema.page.id, rank: schema.page.rank })
+    .from(schema.page)
+    .where(and(...siblingConditions(space, parentPageId), ne(schema.page.id, movedId)))
+    .orderBy(schema.page.rank, schema.page.id);
+  const idx = siblings.findIndex((s) => s.id === neighbourId);
+  if (idx < 0) throw new PageSpaceError(`Page ${neighbourId} is not next to the target position (it is not a sibling there).`);
+
+  const bounds = () => {
+    const lo = side === "after" ? idx : idx - 1;
+    return { lo: siblings[lo]?.rank ?? null, hi: siblings[lo + 1]?.rank ?? null };
+  };
+  let { lo, hi } = bounds();
+  if (lo !== null && hi !== null && lo >= hi) {
+    let prev: string | null = null;
+    for (const sib of siblings) {
+      const next = rankBetween(prev, null);
+      sib.rank = next;
+      await tx.update(schema.page).set({ rank: next }).where(eq(schema.page.id, sib.id));
+      prev = next;
+    }
+    ({ lo, hi } = bounds());
+  }
+  return rankBetween(lo, hi);
 }
 
 export async function createPage(tx: Tx, input: CreatePageInput) {
@@ -120,6 +159,7 @@ export async function createPage(tx: Tx, input: CreatePageInput) {
     privateOwnerId: space.privateOwnerId,
     sharedWith: space.sharedWith,
     sprintId: input.sprintId ?? null,
+    sprintDocProjectId: input.sprintDocProjectId ?? null,
     parentPageId,
     title: input.title ?? "",
     icon: input.icon,
@@ -164,7 +204,7 @@ export async function listPageTree(tx: Tx, organizationId: string, projectId?: s
     .select()
     .from(schema.page)
     .where(and(...conditions))
-    .orderBy(schema.page.rank);
+    .orderBy(schema.page.rank, schema.page.id);
 }
 
 /** Pages the caller's organization has archived (soft-deleted) — the trash view. */
@@ -215,6 +255,38 @@ export async function updatePageMeta(tx: Tx, pageId: string, patch: UpdatePageMe
 }
 
 /**
+ * A sprint's Action/Retrospective doc (page.sprintDocProjectId) must stay
+ * visible to the project's team: it may only move to the Workspace, to its
+ * project's space, or to that project's team space, never into Private/Shared
+ * or another team's/project's space. Checked per distinct marker in the moved
+ * subtree. The project row can be RLS-hidden from the caller (a Workspace
+ * sprint doc is visible to everyone), in which case only the Workspace, or the
+ * project's own space, is acceptable.
+ */
+async function assertSprintDocsStayVisible(tx: Tx, subtreeIds: string[], space: PageSpace) {
+  const markers = await tx
+    .selectDistinct({ projectId: schema.page.sprintDocProjectId })
+    .from(schema.page)
+    .where(and(inArray(schema.page.id, subtreeIds), isNotNull(schema.page.sprintDocProjectId)));
+  if (markers.length === 0) return;
+  const personal = space.privateOwnerId !== null || space.sharedWith.length > 0;
+  const inWorkspace = !personal && space.projectId === null && space.teamId === null;
+  for (const { projectId } of markers) {
+    if (!projectId) continue;
+    let ok = !personal && (inWorkspace || space.projectId === projectId);
+    if (!ok && !personal && space.projectId === null && space.teamId) {
+      const [proj] = await tx.select({ teamId: schema.project.teamId }).from(schema.project).where(eq(schema.project.id, projectId));
+      ok = !!proj && proj.teamId === space.teamId;
+    }
+    if (!ok) {
+      throw new PageSpaceError(
+        "This page contains a sprint's docs, which the project's team must be able to see. Move them to the workspace, the project's docs, or the project's team space instead.",
+      );
+    }
+  }
+}
+
+/**
  * Re-parents/re-orders a page. Its space follows the new parent; at the
  * root it is `target.space` if given, otherwise unchanged. A space change
  * carries the whole subtree along, so the tree never straddles two spaces
@@ -231,21 +303,24 @@ export async function movePage(
     if (target.parentPageId === page.id || descendants.includes(target.parentPageId)) {
       throw new PageSpaceError("A page can't be moved under itself or one of its own sub-pages.");
     }
+    const parent = await getPage(tx, target.parentPageId);
+    if (parent.archivedAt) throw new PageSpaceError("A page can't be moved under a page that is in the trash.");
   }
   const space = target.parentPageId
     ? await resolveSpace(tx, target.parentPageId, {})
     : await resolveSpace(tx, null, target.space ?? page);
+  if (!sameSpace(page, space)) await assertSprintDocsStayVisible(tx, [page.id, ...(await collectDescendantIds(tx, page.id))], space);
   // A Shared tree's roles live on its root (page-permission.ts). A sub-page
   // pulled out to the top level of the same Shared space becomes a root of
   // its own, so it takes a copy of the old root's grants with it.
   const oldRoot = page.parentPageId && !target.parentPageId && space.sharedWith.length > 0 ? await treeRootId(tx, page.id) : null;
 
-  const [before, after] = await Promise.all([
-    target.beforeId ? getPage(tx, target.beforeId) : Promise.resolve(null),
-    target.afterId ? getPage(tx, target.afterId) : Promise.resolve(null),
-  ]);
-
-  const rank = rankBetween(after?.rank ?? null, before?.rank ?? null);
+  // Neither neighbour given: land last among the new siblings. afterId wins when both are given.
+  const rank = target.afterId
+    ? await rankNextTo(tx, space, target.parentPageId, page.id, target.afterId, "after")
+    : target.beforeId
+      ? await rankNextTo(tx, space, target.parentPageId, page.id, target.beforeId, "before")
+      : await nextSiblingRank(tx, space, target.parentPageId);
   await tx
     .update(schema.page)
     .set({ parentPageId: target.parentPageId, rank, ...space, updatedAt: new Date() })
@@ -314,13 +389,25 @@ export async function collectDescendantIds(tx: Tx, pageId: string): Promise<stri
  * child left behind, not archived, with its parentPageId now pointing at
  * an archived (hidden) page, would silently vanish from the tree (see
  * restorePage's docstring for the same failure mode in reverse).
+ *
+ * Every row of the batch gets one shared timestamp, so restorePage can tell
+ * which sub-pages went to the trash together with this page. Rows that were
+ * already archived keep their earlier stamp (they were trashed separately).
  */
 export async function archivePage(tx: Tx, pageId: string) {
   const descendantIds = await collectDescendantIds(tx, pageId);
-  await tx.update(schema.page).set({ archivedAt: new Date() }).where(inArray(schema.page.id, [pageId, ...descendantIds]));
+  await tx
+    .update(schema.page)
+    .set({ archivedAt: new Date() })
+    .where(and(inArray(schema.page.id, [pageId, ...descendantIds]), isNull(schema.page.archivedAt)));
 }
 
 /**
+ * Restores a page together with the sub-pages that were trashed in the same
+ * batch (same archivedAt stamp, see archivePage), walking down from the page.
+ * A child trashed separately earlier has a different stamp and stays in the
+ * trash, and so does everything under it.
+ *
  * Restoring re-parents to the workspace root if the original parent is
  * gone or still archived — otherwise a restored page would sit under a
  * still-archived parent and never actually appear in the tree (listPageTree
@@ -334,7 +421,22 @@ export async function restorePage(tx: Tx, pageId: string) {
     const [parent] = await tx.select().from(schema.page).where(eq(schema.page.id, parentPageId));
     if (!parent || parent.archivedAt) parentPageId = null;
   }
+  const batch = page.archivedAt;
+  const restoreIds = [pageId];
+  if (batch) {
+    const stamp = batch.getTime();
+    let frontier = [pageId];
+    while (frontier.length > 0) {
+      const children = await tx
+        .select({ id: schema.page.id, archivedAt: schema.page.archivedAt })
+        .from(schema.page)
+        .where(inArray(schema.page.parentPageId, frontier));
+      frontier = children.filter((c) => c.archivedAt?.getTime() === stamp && !restoreIds.includes(c.id)).map((c) => c.id);
+      restoreIds.push(...frontier);
+    }
+  }
   await tx.update(schema.page).set({ archivedAt: null, parentPageId }).where(eq(schema.page.id, pageId));
+  if (restoreIds.length > 1) await tx.update(schema.page).set({ archivedAt: null }).where(inArray(schema.page.id, restoreIds.slice(1)));
 }
 
 /**
@@ -352,6 +454,8 @@ export async function duplicatePage(
     teamId?: string | null;
     privateOwnerId?: string | null;
     sprintId?: string | null;
+    /** Sprint-doc marker for the copy. Never inherited from the source: a user's duplicate of a sprint doc is an ordinary page. */
+    sprintDocProjectId?: string | null;
     parentPageId?: string | null;
     titleSuffix?: string;
   },
@@ -376,6 +480,7 @@ export async function duplicatePage(
     // nested page doesn't trip the "explicitly different space" check.
     ...(parentPageId ? {} : { projectId, teamId, privateOwnerId }),
     sprintId: opts.sprintId,
+    sprintDocProjectId: opts.sprintDocProjectId,
     parentPageId,
     title: `${source.title}${opts.titleSuffix ?? ""}`,
     icon: source.icon ?? undefined,

@@ -688,7 +688,22 @@
     "propType_select": "單選",
     "propType_multiSelect": "多選",
     "propType_url": "網址",
-    "propType_person": "人員"
+    "propType_person": "人員",
+    "sprintDocsHeading": "衝刺文件",
+    "sprintDocsTitle": "新衝刺文件的位置",
+    "sprintDocsDesc": "新的 Sprint Action 與 Retrospective 文件會建立在此文件之下。既有文件仍留在原處。",
+    "sprintDocsLocationLabel": "目前位置",
+    "sprintDocsDefault": "專案文件（預設）",
+    "sprintDocsChoose": "選擇文件…",
+    "sprintDocsUseDefault": "使用預設",
+    "sprintDocsUnavailable": "所選文件已被移到垃圾桶、受到限制或已移動。在您選擇其他文件之前，新的衝刺文件會建立在專案文件中。",
+    "sprintDocsWorkspaceNote": "此文件位於工作區：工作區中的所有人都能查看並編輯這些衝刺文件，而不僅是專案團隊。",
+    "sprintDocsPickerTitle": "選擇存放衝刺文件的文件",
+    "sprintDocsPickerSearch": "搜尋文件…",
+    "sprintDocsPickerConfirm": "使用此文件",
+    "sprintDocsPickerNone": "目前沒有可存放衝刺文件的文件。",
+    "sprintDocsPickerLoadFailed": "無法載入可選擇的文件。",
+    "sprintDocsPickerWorkspaceWarn": "此文件位於工作區，因此工作區中的所有人都能查看並編輯新的衝刺文件。"
   },
   "tableView": {
     "groupLabel": "分組：",
