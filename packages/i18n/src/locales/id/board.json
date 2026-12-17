@@ -689,7 +689,22 @@
     "propType_select": "Pilihan",
     "propType_multiSelect": "Pilihan ganda",
     "propType_url": "URL",
-    "propType_person": "Orang"
+    "propType_person": "Orang",
+    "sprintDocsHeading": "Dokumen sprint",
+    "sprintDocsTitle": "Lokasi dokumen sprint baru",
+    "sprintDocsDesc": "Dokumen Sprint Action dan Retrospective yang baru dibuat di bawah dokumen ini. Dokumen yang sudah ada tetap di tempatnya.",
+    "sprintDocsLocationLabel": "Lokasi saat ini",
+    "sprintDocsDefault": "Dokumen proyek (bawaan)",
+    "sprintDocsChoose": "Pilih dokumen…",
+    "sprintDocsUseDefault": "Gunakan bawaan",
+    "sprintDocsUnavailable": "Dokumen yang dipilih sudah dihapus, dibatasi, atau dipindahkan. Dokumen sprint baru masuk ke dokumen proyek sampai Anda memilih dokumen lain.",
+    "sprintDocsWorkspaceNote": "Dokumen ini berada di workspace: semua orang di workspace dapat melihat dan mengedit dokumen sprint ini, bukan hanya tim proyek.",
+    "sprintDocsPickerTitle": "Pilih dokumen untuk dokumen sprint",
+    "sprintDocsPickerSearch": "Cari dokumen…",
+    "sprintDocsPickerConfirm": "Gunakan dokumen ini",
+    "sprintDocsPickerNone": "Belum ada dokumen yang dapat menampung dokumen sprint.",
+    "sprintDocsPickerLoadFailed": "Tidak dapat memuat dokumen yang bisa dipilih.",
+    "sprintDocsPickerWorkspaceWarn": "Dokumen ini berada di workspace, sehingga semua orang di workspace dapat melihat dan mengedit dokumen sprint baru."
   },
   "tableView": {
     "groupLabel": "Grup:",

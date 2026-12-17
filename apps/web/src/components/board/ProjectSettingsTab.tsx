@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useRouter } from "@tanstack/react-router";
-import { ArrowRight, ChevronDown, ChevronUp, Columns3, Flag, GripVertical, ListTree, Lock, Plus, Trash2 } from "lucide-react";
+import { useLoaderData, useRouter } from "@tanstack/react-router";
+import { ArrowRight, ChevronDown, ChevronUp, Columns3, FileText, Flag, GripVertical, ListTree, Lock, Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, CountPill } from "@kompast/ui/Badge";
 import { Button } from "@kompast/ui/Button";
@@ -18,6 +18,9 @@ import {
   reorderBoardColumnsFn,
   listWorkflowStatusesFn,
   updateBoardSettingsFn,
+  getSprintDocsLocationFn,
+  listSprintDocsParentTargetsFn,
+  setSprintDocsParentFn,
 } from "@/lib/server-fns/board-columns";
 import {
   listIssuePropertyDefinitionsFn,
@@ -35,6 +38,8 @@ import {
 } from "@/lib/server-fns/priority";
 import { ColorSwatchPicker, COLUMN_TONES } from "@/components/board/ColorSwatchPicker";
 import { parseStandupSettings } from "@/components/board/standup-settings";
+import { PagePickerDialog, type PickerSection } from "@/components/docs/PagePickerDialog";
+import { PageIcon } from "@/components/docs/DocsTree";
 
 type BoardData = Awaited<ReturnType<typeof getProjectBoardFn>>;
 type PropertyDefinition = Awaited<ReturnType<typeof listIssuePropertyDefinitionsFn>>[number];
@@ -43,7 +48,9 @@ type PriorityLevel = Awaited<ReturnType<typeof listPriorityLevelsFn>>[number];
 /** Duplicated from packages/core/src/issue-property.ts — see server-fns/issue-properties.ts's own comment on why this list isn't imported. */
 const ISSUE_PROPERTY_TYPES = ["text", "textarea", "number", "date", "checkbox", "select", "multiSelect", "url", "person"] as const;
 
-type SubTab = "columns" | "properties" | "priority";
+type SubTab = "columns" | "properties" | "priority" | "sprintDocs";
+type SprintDocsTarget = Awaited<ReturnType<typeof listSprintDocsParentTargetsFn>>[number];
+type SprintDocsLocation = Awaited<ReturnType<typeof getSprintDocsLocationFn>>;
 
 export function ProjectSettingsTab({ data }: { data: BoardData }) {
   const { t } = useTranslation("board");
@@ -52,6 +59,7 @@ export function ProjectSettingsTab({ data }: { data: BoardData }) {
     { key: "columns", label: t("settingsTab.columnsHeading"), icon: <Columns3 size={16} strokeWidth={1.75} /> },
     { key: "properties", label: t("settingsTab.propertiesHeading"), icon: <ListTree size={16} strokeWidth={1.75} /> },
     { key: "priority", label: t("settingsTab.priorityHeading"), icon: <Flag size={16} strokeWidth={1.75} /> },
+    { key: "sprintDocs", label: t("settingsTab.sprintDocsHeading"), icon: <FileText size={16} strokeWidth={1.75} /> },
   ];
 
   return (
@@ -77,6 +85,7 @@ export function ProjectSettingsTab({ data }: { data: BoardData }) {
         {subTab === "columns" && <ColumnsSettings data={data} />}
         {subTab === "properties" && <PropertiesSettings projectId={data.project.id} />}
         {subTab === "priority" && <PrioritySettings projectId={data.project.id} />}
+        {subTab === "sprintDocs" && <SprintDocsSettings projectId={data.project.id} projectName={data.project.name} />}
       </div>
     </div>
   );
@@ -651,6 +660,164 @@ function PropertiesSettings({ projectId }: { projectId: string }) {
         </div>
       </Card>
       <p className="text-[13px] text-text-3">{t("settingsTab.propertiesFooterNote")}</p>
+    </div>
+  );
+}
+
+function SprintDocsSettings({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const { t } = useTranslation("board");
+  const { t: tNav } = useTranslation("nav");
+  const { t: tDocs } = useTranslation("docs");
+  const shell = useLoaderData({ from: "/_app" });
+  const [location, setLocation] = useState<SprintDocsLocation | null>(null);
+  const [targets, setTargets] = useState<SprintDocsTarget[] | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerError, setPickerError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function refresh() {
+    setLocation(await getSprintDocsLocationFn({ data: projectId }));
+  }
+
+  useEffect(() => {
+    refresh().catch((err) => setError(err instanceof Error ? err.message : t("genericError")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+
+  function openPicker() {
+    setQuery("");
+    setSelectedId(null);
+    setTargets(null);
+    setPickerError(false);
+    setPickerOpen(true);
+    listSprintDocsParentTargetsFn({ data: projectId })
+      .then(setTargets)
+      .catch(() => setPickerError(true));
+  }
+
+  async function save(pageId: string | null) {
+    setBusy(true);
+    setError(null);
+    try {
+      await setSprintDocsParentFn({ data: { projectId, pageId } });
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("genericError"));
+    } finally {
+      // Closed on failure too: the error shows on the card, which the dialog would cover.
+      setPickerOpen(false);
+      setBusy(false);
+    }
+  }
+
+  const spaceLabel = (p: { projectId: string | null; teamId: string | null }) =>
+    p.projectId ? projectName : p.teamId ? (shell.teams.find((tm) => tm.id === p.teamId)?.name ?? tNav("workspaceDocs")) : tNav("workspaceDocs");
+
+  const byId = new Map((targets ?? []).map((p) => [p.id, p]));
+  const pathOf = (p: SprintDocsTarget) => {
+    const names: string[] = [];
+    const seen = new Set([p.id]);
+    let cursor = p.parentPageId ? byId.get(p.parentPageId) : undefined;
+    while (cursor && !seen.has(cursor.id) && names.length < 8) {
+      seen.add(cursor.id);
+      names.unshift(cursor.title || tDocs("untitled"));
+      cursor = cursor.parentPageId ? byId.get(cursor.parentPageId) : undefined;
+    }
+    return [spaceLabel(p), ...names].join(" › ");
+  };
+
+  const needle = query.trim().toLowerCase();
+  const shown = (targets ?? []).filter((p) => !needle || (p.title || tDocs("untitled")).toLowerCase().includes(needle)).slice(0, 100);
+  const selected = selectedId ? byId.get(selectedId) : undefined;
+  const selectedInWorkspace = !!selected && !selected.projectId && !selected.teamId;
+
+  const sections: PickerSection[] = [
+    {
+      key: "docs",
+      label: tDocs("pageDetail.movePages"),
+      rows: shown.map((p) => ({
+        key: p.id,
+        icon: <PageIcon icon={p.icon} size={16} />,
+        title: p.title || tDocs("untitled"),
+        titleMuted: !p.title,
+        subtitle: pathOf(p),
+      })),
+      message: pickerError
+        ? { text: t("settingsTab.sprintDocsPickerLoadFailed"), tone: "danger" }
+        : targets === null
+          ? { text: t("loading"), tone: "muted" }
+          : shown.length === 0
+            ? { text: needle ? tDocs("pageDetail.moveNoResults") : t("settingsTab.sprintDocsPickerNone"), tone: "muted" }
+            : undefined,
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <ErrorNote error={error} />
+      <Card>
+        <CardHeader title={t("settingsTab.sprintDocsTitle")} description={t("settingsTab.sprintDocsDesc")} />
+        <div className="flex flex-col gap-3 px-4 py-3">
+          {location === null ? (
+            <p className="text-[13px] text-text-3">{t("loading")}</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="type-label-overline text-text-3">{t("settingsTab.sprintDocsLocationLabel")}</p>
+                  {location.status === "ok" ? (
+                    <div className="mt-1 flex items-center gap-2">
+                      <PageIcon icon={location.page.icon} size={16} />
+                      <span className="min-w-0">
+                        <span className={cn("block truncate text-[14px] font-medium", !location.page.title && "text-text-3")}>{location.page.title || tDocs("untitled")}</span>
+                        <span className="block truncate text-[12px] text-text-3">
+                          {[location.scope === "project" ? projectName : location.scope === "team" ? "" : tNav("workspaceDocs"), ...location.ancestors].filter(Boolean).join(" › ")}
+                        </span>
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[14px] font-medium">{t("settingsTab.sprintDocsDefault")}</p>
+                  )}
+                </div>
+                <div className="flex flex-none items-center gap-2">
+                  <Button variant="secondary" onClick={openPicker} disabled={busy}>
+                    {t("settingsTab.sprintDocsChoose")}
+                  </Button>
+                  {location.status !== "default" && (
+                    <Button variant="ghost" onClick={() => save(null)} disabled={busy}>
+                      {t("settingsTab.sprintDocsUseDefault")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {location.status === "unavailable" && (
+                <p role="status" className="rounded-[6px] bg-amber-soft px-3 py-2 text-[13px] text-text">
+                  {t("settingsTab.sprintDocsUnavailable")}
+                </p>
+              )}
+              {location.status === "ok" && location.scope === "workspace" && <p className="text-[13px] text-text-2">{t("settingsTab.sprintDocsWorkspaceNote")}</p>}
+            </>
+          )}
+        </div>
+      </Card>
+      <PagePickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title={t("settingsTab.sprintDocsPickerTitle")}
+        query={query}
+        onQueryChange={setQuery}
+        searchPlaceholder={t("settingsTab.sprintDocsPickerSearch")}
+        sections={sections}
+        selectedKey={selectedId}
+        onSelect={setSelectedId}
+        footerNote={selectedInWorkspace ? t("settingsTab.sprintDocsPickerWorkspaceWarn") : null}
+        confirmLabel={t("settingsTab.sprintDocsPickerConfirm")}
+        confirmDisabled={!selectedId || busy}
+        onConfirm={() => selectedId && save(selectedId)}
+      />
     </div>
   );
 }

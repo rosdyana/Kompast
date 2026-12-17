@@ -9,7 +9,14 @@
     "addChild": "在其中新增頁面",
     "expand": "展開",
     "collapse": "收合",
-    "noPagesInside": "其中沒有頁面"
+    "noPagesInside": "其中沒有頁面",
+    "rename": "重新命名",
+    "renameLabel": "頁面標題",
+    "dropMoved": "頁面已移動",
+    "dropConfirmTitle": "要移至 {{space}} 嗎？",
+    "dropConfirmBody": "「{{title}}」及其子頁面將移至 {{space}}，能看到它們的人會與該位置一致。",
+    "dropConfirmPrivate": "公開連結將失效，其他人也無法開啟。",
+    "dropConfirmAction": "移動"
   },
   "editor": {
     "aiWritingPlaceholder": "AI 正在撰寫…",
@@ -130,7 +137,18 @@
       "comment": "可留言",
       "edit": "可編輯",
       "full": "完整存取"
-    }
+    },
+    "openCopy": "開啟",
+    "duplicatedSkipped_other": "有 {{count}} 個受限制的子頁面未被複製。",
+    "moveDialogTitle": "移動頁面",
+    "moveSearchPlaceholder": "搜尋空間和頁面…",
+    "moveSpaces": "空間",
+    "movePages": "頁面",
+    "moveNoResults": "沒有符合的項目。",
+    "moveLoadFailed": "無法載入可移入的頁面。",
+    "moveConfirm": "移動",
+    "moveCurrent": "目前位置",
+    "moveSpaceChangeNote": "此頁面將移至不同的空間，因此能看到它的人會有所變動。"
   },
   "index": {
     "newPageButton": "新增頁面",

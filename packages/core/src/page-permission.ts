@@ -1,4 +1,4 @@
-import { and, eq, inArray, schema } from "@kompast/db";
+import { and, eq, inArray, isNotNull, schema } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
 import { isSuperAdmin, ForbiddenError } from "./permissions";
@@ -121,11 +121,57 @@ export async function requireCanRemovePage(tx: Tx, pageId: string, ctx: { userId
  * space. Viewing it is enough for an unrestricted page; a restricted one
  * needs the right to decide who sees it.
  */
+export async function canCopyPage(tx: Tx, pageId: string, ctx: { userId: string; organizationId: string }): Promise<boolean> {
+  if (!(await canAccessPage(tx, pageId, ctx, "view"))) return false;
+  const [grant] = await tx.select({ id: schema.pagePermission.id }).from(schema.pagePermission).where(eq(schema.pagePermission.pageId, pageId)).limit(1);
+  return !grant || (await canManagePageAccess(tx, pageId, ctx));
+}
+
+/** Throwing form of canCopyPage: NotFoundError when the page isn't viewable, ForbiddenError when it is restricted and the caller can't manage its access. */
 export async function requireCanCopyPage(tx: Tx, pageId: string, ctx: { userId: string; organizationId: string }): Promise<void> {
   await requirePageAccess(tx, pageId, ctx, "view");
-  const [grant] = await tx.select({ id: schema.pagePermission.id }).from(schema.pagePermission).where(eq(schema.pagePermission.pageId, pageId)).limit(1);
-  if (grant && !(await canManagePageAccess(tx, pageId, ctx))) {
+  if (!(await canCopyPage(tx, pageId, ctx))) {
     throw new ForbiddenError(`Page ${pageId} is restricted; only someone who manages its access can copy it`);
+  }
+}
+
+/**
+ * The single check behind every "move this page" adapter (UI drag/menu,
+ * MCP). Needs edit on the page. Nesting under a parent also needs edit on
+ * the parent, and — when the move crosses a Private/Shared boundary
+ * (changing who can see the page) — the right to change the page's access.
+ * Moving to the top of a space (target.space given) needs that same right
+ * for a move into or out of a personal space.
+ */
+export async function requireCanMovePage(
+  tx: Tx,
+  pageId: string,
+  target: { parentPageId: string | null; space?: { projectId?: string | null; teamId?: string | null; private?: boolean } },
+  ctx: { userId: string; organizationId: string },
+): Promise<void> {
+  if (!(await canAccessPage(tx, pageId, ctx, "edit"))) throw new ForbiddenError(`No edit access to page ${pageId}`);
+  const [page] = await tx
+    .select({ privateOwnerId: schema.page.privateOwnerId, projectId: schema.page.projectId, teamId: schema.page.teamId })
+    .from(schema.page)
+    .where(eq(schema.page.id, pageId));
+  if (!page) throw new NotFoundError(`Page ${pageId} not found`);
+  let needsManage = false;
+  if (target.parentPageId) {
+    if (!(await canAccessPage(tx, target.parentPageId, ctx, "edit"))) throw new ForbiddenError(`No edit access to page ${target.parentPageId}`);
+    const [parent] = await tx
+      .select({ privateOwnerId: schema.page.privateOwnerId, projectId: schema.page.projectId, teamId: schema.page.teamId })
+      .from(schema.page)
+      .where(eq(schema.page.id, target.parentPageId));
+    if (!parent) throw new NotFoundError(`Page ${target.parentPageId} not found`);
+    needsManage = !!(
+      (page.privateOwnerId || parent.privateOwnerId) &&
+      (page.privateOwnerId !== parent.privateOwnerId || page.projectId !== parent.projectId || page.teamId !== parent.teamId)
+    );
+  } else if (target.space) {
+    needsManage = !!(target.space.private || page.privateOwnerId);
+  }
+  if (needsManage && !(await canManagePageAccess(tx, pageId, ctx))) {
+    throw new ForbiddenError(`Only someone who manages access to page ${pageId} can move it between private and shared spaces`);
   }
 }
 
@@ -272,6 +318,7 @@ export async function filterAccessiblePages<T extends { id: string }>(
   tx: Tx,
   pages: T[],
   ctx: { userId: string; organizationId: string },
+  minRole: PageRole = "view",
 ): Promise<T[]> {
   if (pages.length === 0) return pages;
 
@@ -280,10 +327,21 @@ export async function filterAccessiblePages<T extends { id: string }>(
     .from(schema.pagePermission)
     .where(inArray(schema.pagePermission.pageId, pages.map((p) => p.id)));
   const restrictedIds = new Set(restricted.map((r) => r.pageId));
-  if (restrictedIds.size === 0) return pages;
+  // Personal (Shared) pages can carry a role below edit without any
+  // page_permission row on the page itself (the grant is on the tree root), so
+  // above "view" they need the full check too.
+  const personalIds = new Set<string>();
+  if (minRole !== "view") {
+    const personal = await tx
+      .select({ id: schema.page.id })
+      .from(schema.page)
+      .where(and(inArray(schema.page.id, pages.map((p) => p.id)), isNotNull(schema.page.privateOwnerId)));
+    for (const r of personal) personalIds.add(r.id);
+  }
+  if (restrictedIds.size === 0 && personalIds.size === 0) return pages;
 
   const accessFlags = await Promise.all(
-    pages.map((p) => (restrictedIds.has(p.id) ? canAccessPage(tx, p.id, ctx) : Promise.resolve(true))),
+    pages.map((p) => (restrictedIds.has(p.id) || personalIds.has(p.id) ? canAccessPage(tx, p.id, ctx, minRole) : Promise.resolve(true))),
   );
   return pages.filter((_, i) => accessFlags[i]);
 }

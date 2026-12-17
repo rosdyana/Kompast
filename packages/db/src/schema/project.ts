@@ -26,6 +26,8 @@ export const project = pgTable(
     sprintMinutesTemplatePageId: text("sprint_minutes_template_page_id"),
     /** Same shape as sprintMinutesTemplatePageId, for the Sprint Retrospective doc — bare id, no FK, for the same cyclic-import reason. Null until createProjectFn seeds it. */
     sprintRetroTemplatePageId: text("sprint_retro_template_page_id"),
+    /** Parent doc under which new Sprint Action + Retrospective docs are created — bare id, no FK, same reasoning as the template pointers above (page.ts imports this file). Null = the project root (the original behaviour). May go stale (trashed, restricted, moved): packages/core/src/sprint-docs.ts falls back to the root then. */
+    sprintDocsParentPageId: text("sprint_docs_parent_page_id"),
     archivedAt: timestamp("archived_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },

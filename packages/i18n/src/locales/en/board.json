@@ -697,7 +697,22 @@
     "propType_select": "Select",
     "propType_multiSelect": "Multi-select",
     "propType_url": "URL",
-    "propType_person": "Person"
+    "propType_person": "Person",
+    "sprintDocsHeading": "Sprint docs",
+    "sprintDocsTitle": "Where new sprint docs go",
+    "sprintDocsDesc": "New Sprint Action and Retrospective docs are created under this doc. Docs that already exist stay where they are.",
+    "sprintDocsLocationLabel": "Current location",
+    "sprintDocsDefault": "Project docs (default)",
+    "sprintDocsChoose": "Choose doc…",
+    "sprintDocsUseDefault": "Use default",
+    "sprintDocsUnavailable": "The chosen doc was trashed, restricted or moved. New sprint docs go to the project docs until you choose another doc.",
+    "sprintDocsWorkspaceNote": "This doc is in the workspace: everyone in the workspace can see and edit these sprint docs, not only the project's team.",
+    "sprintDocsPickerTitle": "Choose a doc for sprint docs",
+    "sprintDocsPickerSearch": "Search docs…",
+    "sprintDocsPickerConfirm": "Use this doc",
+    "sprintDocsPickerNone": "No doc can hold sprint docs yet.",
+    "sprintDocsPickerLoadFailed": "Couldn't load the docs you can choose.",
+    "sprintDocsPickerWorkspaceWarn": "This doc is in the workspace, so everyone in the workspace will be able to see and edit new sprint docs."
   },
   "tableView": {
     "groupLabel": "Group:",

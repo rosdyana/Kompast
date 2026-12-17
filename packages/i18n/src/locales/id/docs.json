@@ -9,7 +9,14 @@
     "addChild": "Tambah halaman di dalamnya",
     "expand": "Bentangkan",
     "collapse": "Ciutkan",
-    "noPagesInside": "Tidak ada halaman di dalamnya"
+    "noPagesInside": "Tidak ada halaman di dalamnya",
+    "rename": "Ganti nama",
+    "renameLabel": "Judul halaman",
+    "dropMoved": "Halaman dipindahkan",
+    "dropConfirmTitle": "Pindahkan ke {{space}}?",
+    "dropConfirmBody": "\"{{title}}\" beserta sub-halamannya akan dipindahkan ke {{space}}. Siapa yang dapat melihatnya akan mengikuti tempat tujuan tersebut.",
+    "dropConfirmPrivate": "Tautan publiknya berhenti berfungsi dan tidak ada orang lain yang dapat membukanya.",
+    "dropConfirmAction": "Pindahkan"
   },
   "editor": {
     "aiWritingPlaceholder": "AI sedang menulis…",
@@ -130,7 +137,18 @@
       "comment": "Dapat berkomentar",
       "edit": "Dapat mengedit",
       "full": "Akses penuh"
-    }
+    },
+    "openCopy": "Buka",
+    "duplicatedSkipped_other": "{{count}} sub-halaman terbatas tidak disalin.",
+    "moveDialogTitle": "Pindahkan halaman",
+    "moveSearchPlaceholder": "Cari ruang dan halaman…",
+    "moveSpaces": "Ruang",
+    "movePages": "Halaman",
+    "moveNoResults": "Tidak ada yang cocok.",
+    "moveLoadFailed": "Gagal memuat halaman tujuan pemindahan.",
+    "moveConfirm": "Pindahkan",
+    "moveCurrent": "Lokasi saat ini",
+    "moveSpaceChangeNote": "Halaman ini akan dipindahkan ke ruang lain, sehingga orang yang dapat melihatnya akan berubah."
   },
   "index": {
     "newPageButton": "Halaman baru",
