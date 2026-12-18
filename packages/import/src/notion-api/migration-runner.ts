@@ -24,7 +24,7 @@ import {
   type PageImportTarget,
   type Tx,
 } from "@kompast/core";
-import { createNotionClient, NotionApiError, type NotionClient } from "./client";
+import { createNotionClient, DEFAULT_MAX_DOWNLOAD_BYTES, NotionApiError, type NotionClient } from "./client";
 import { discoverNotionWorkspace, MAX_DISCOVERY_RESULTS, type NotionNode } from "./discover";
 import {
   databaseHasRowSubPages,
@@ -84,8 +84,13 @@ export interface NotionMigrationRunnerDeps {
   tickBudgetMs?: number;
   /** BlockNote blocks → stored Yjs state. The worker passes @kompast/editor's blocksToYDocState. */
   blocksToYDocState: (blocks: unknown[]) => Uint8Array;
-  /** Stores a copied file for a page and returns the URL the page points at. The worker passes @kompast/storage/page-assets' putPageAsset. */
-  putPageAsset: (pageId: string, fileName: string, data: Uint8Array, contentType?: string) => Promise<string>;
+  /**
+   * Streams a copied file into storage for a page and returns the URL the page points at, throwing a FileTooLargeError
+   * (nothing stored) past `maxBytes`. The worker passes @kompast/storage/page-assets' putPageAssetStream.
+   */
+  putPageAssetStream: (pageId: string, fileName: string, body: ReadableStream<Uint8Array>, opts: { maxBytes: number }) => Promise<string>;
+  /** The per-file limit in bytes (the admin setting; the worker passes core's getMaxUploadBytes). Read once per tick. Defaults to 500 MB. */
+  getMaxFileBytes?: () => Promise<number>;
 }
 
 export interface NotionRunCounts {
@@ -141,6 +146,8 @@ interface Env {
   client: NotionClient;
   ctx: AuthContext;
   lease: Lease;
+  /** The per-file limit for this tick. */
+  maxFileBytes: number;
 }
 
 /**
@@ -198,6 +205,25 @@ function toJson(value: unknown): Json {
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** "150 MB", "2.5 MB", "1.5 GB". No decimals from 10 MB up. Same as packages/storage's formatFileSize. */
+function formatFileSize(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${Number((mb / 1024).toFixed(1))} GB`;
+  if (mb >= 10) return `${Math.round(mb)} MB`;
+  return `${Number(mb.toFixed(1))} MB`;
+}
+
+/** Why a file wasn't copied. A file over the limit says so, with its size when known and where to raise the limit. */
+function fileErrorText(err: unknown, fallbackLimit: number): string {
+  const e = err as { name?: unknown; limitBytes?: unknown; sizeBytes?: unknown } | null;
+  if (e?.name === "FileTooLargeError") {
+    const limit = formatFileSize(typeof e.limitBytes === "number" ? e.limitBytes : fallbackLimit);
+    const size = typeof e.sizeBytes === "number" ? `${formatFileSize(e.sizeBytes)}, ` : "";
+    return `${size}over the ${limit} limit; an admin can raise it in Settings`;
+  }
+  return errorMessage(err);
 }
 
 /** The message to record when an error should fail the run now, or null when it may be retried. */
@@ -374,7 +400,13 @@ async function runRun(deps: NotionMigrationRunnerDeps, migration: NotionMigratio
     await recordFailure(deps, migration, fatalMessage(err) ?? errorMessage(err), importRunId, lease);
     return;
   }
-  const env: Env = { deps, migration, client, ctx: ctxOf(migration), lease };
+  let maxFileBytes = DEFAULT_MAX_DOWNLOAD_BYTES;
+  try {
+    if (deps.getMaxFileBytes) maxFileBytes = await deps.getMaxFileBytes();
+  } catch (err) {
+    console.error(`[notion-migration] could not read the file size limit for ${migration.id}, using the default:`, err);
+  }
+  const env: Env = { deps, migration, client, ctx: ctxOf(migration), lease, maxFileBytes };
 
   for (;;) {
     if (lease.lost) return;
@@ -963,13 +995,14 @@ async function prepareContent(env: Env, c: NotionMigrationCursor, item: NotionQu
       if (value.type !== "file" || !value.file?.url) continue;
       const name = value.name || decodeLastSegment(value.file.url) || block.type;
       try {
-        const bytes = await client.download(value.file.url);
-        const url = await deps.putPageAsset(pageId, name, bytes);
+        // Streamed, never held whole: the worker container has 1 GB of memory and a file can be hundreds of MB.
+        const { body } = await client.downloadStream(value.file.url, env.maxFileBytes);
+        const url = await deps.putPageAssetStream(pageId, name, body, { maxBytes: env.maxFileBytes });
         assets.set(normalizeNotionId(block.id) ?? block.id, { url, name });
         assetsUploaded++;
       } catch (err) {
         if (fatalMessage(err)) throw err;
-        errors.push({ page: item.title || item.id, error: `File not imported: ${name} (${errorMessage(err)})` });
+        errors.push({ page: item.title || item.id, error: `File not imported: ${name} (${fileErrorText(err, env.maxFileBytes)})` });
       }
     }
   }

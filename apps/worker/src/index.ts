@@ -21,12 +21,13 @@ import {
   claimDueWorkflowSchedules,
   claimJiraMigrations,
   claimNotionMigrations,
+  getMaxUploadBytes,
   withAuthorizedTenant,
 } from "@kompast/core";
 import { createMailer, NotificationEmail, SprintSummaryEmail } from "@kompast/mail";
 import { runJiraMigrationTick, runNotionMigrationTick, startDueJiraAutoSyncs } from "@kompast/import";
 import { blocksToYDocState } from "@kompast/editor";
-import { putPageAsset } from "@kompast/storage/page-assets";
+import { putPageAssetStream } from "@kompast/storage/page-assets";
 
 const env = loadEnv();
 const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -251,7 +252,7 @@ async function processNotionMigrationBatch() {
   for (const migration of migrations) {
     try {
       await runNotionMigrationTick(
-        { adminDb, withTenantAs: withAuthorizedTenant, blocksToYDocState, putPageAsset },
+        { adminDb, withTenantAs: withAuthorizedTenant, blocksToYDocState, putPageAssetStream, getMaxFileBytes: () => getMaxUploadBytes(adminDb) },
         migration,
       );
     } catch (err) {

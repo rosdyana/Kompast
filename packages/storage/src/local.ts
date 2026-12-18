@@ -1,7 +1,11 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { dirname, resolve } from "node:path";
 import { loadEnv } from "@kompast/env";
+import { FileTooLargeError } from "./limits";
 import type { StorageDriver, UploadUrlResult } from "./types";
 
 const UPLOAD_URL_TTL_MS = 5 * 60 * 1000;
@@ -66,6 +70,7 @@ export function createLocalDriver(): StorageDriver {
 
   return {
     async getUploadUrl(key, { contentType }): Promise<UploadUrlResult> {
+      // The local route enforces the limit itself on the PUT (apps/web .../upload.$.tsx), so maxBytes isn't signed in.
       return {
         uploadUrl: buildUrl("upload", key, UPLOAD_URL_TTL_MS),
         headers: { "Content-Type": contentType },
@@ -85,6 +90,30 @@ export function createLocalDriver(): StorageDriver {
       const path = resolveLocalPath(key);
       await ensureLocalDir(path);
       await writeFile(path, data);
+    },
+
+    async putObjectStream(key, body, { maxBytes }) {
+      const path = resolveLocalPath(key);
+      await ensureLocalDir(path);
+      // Written beside the target and renamed on success, so a reader never sees a half-written file.
+      const tmp = `${path}.${randomUUID().slice(0, 8)}.part`;
+      let bytes = 0;
+      const counter = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          bytes += chunk.length;
+          if (bytes > maxBytes) callback(new FileTooLargeError(maxBytes));
+          else callback(null, chunk);
+        },
+      });
+      const source = body instanceof ReadableStream ? Readable.fromWeb(body as never) : (body as NodeJS.ReadableStream);
+      try {
+        await pipeline(source, counter, createWriteStream(tmp));
+        await rename(tmp, path);
+      } catch (err) {
+        await rm(tmp, { force: true });
+        throw err;
+      }
+      return { bytes };
     },
   };
 }

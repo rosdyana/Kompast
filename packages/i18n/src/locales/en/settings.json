@@ -10,7 +10,8 @@
     "mail": "Email",
     "embedding": "Embeddings",
     "entra": "Microsoft Entra ID",
-    "departedPages": "Departed members' pages"
+    "departedPages": "Departed members' pages",
+    "storage": "Files"
   },
   "pageTitle": "Workspace settings",
   "teamsNonAdminNote": "Only super admins can manage the workspace's team list here.",
@@ -260,5 +261,14 @@
     "resendingEllipsis": "Resending…",
     "resent": "Invitation email queued again",
     "resendFailed": "Could not resend the invitation"
+  },
+  "storage": {
+    "heading": "File size limit",
+    "description": "The largest single file a person can attach to an issue, or that the Notion import copies into a doc.",
+    "limitLabel": "Per-file limit (MB)",
+    "limitHint": "Leave blank for the default, {{default}} MB. Allowed: {{min}} MB to {{max}} MB. A reverse proxy in front of Kompast may cap uploads lower.",
+    "invalid": "Enter a whole number from {{min}} to {{max}}.",
+    "save": "Save",
+    "savingEllipsis": "Saving…"
   }
 }

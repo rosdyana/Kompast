@@ -10,7 +10,8 @@
     "mail": "Email",
     "embedding": "Embedding",
     "entra": "Microsoft Entra ID",
-    "departedPages": "Halaman anggota yang keluar"
+    "departedPages": "Halaman anggota yang keluar",
+    "storage": "File"
   },
   "pageTitle": "Pengaturan workspace",
   "teamsNonAdminNote": "Hanya super admin yang bisa mengelola daftar tim workspace di sini.",
@@ -258,5 +259,14 @@
     "resendingEllipsis": "Mengirim ulang…",
     "resent": "Email undangan diantrekan ulang",
     "resendFailed": "Undangan tidak dapat dikirim ulang"
+  },
+  "storage": {
+    "heading": "Batas ukuran file",
+    "description": "Ukuran terbesar satu file yang bisa dilampirkan ke issue, atau yang disalin impor Notion ke dalam dokumen.",
+    "limitLabel": "Batas per file (MB)",
+    "limitHint": "Kosongkan untuk memakai bawaan, {{default}} MB. Yang diizinkan: {{min}} MB sampai {{max}} MB. Reverse proxy di depan Kompast bisa membatasi unggahan lebih rendah.",
+    "invalid": "Masukkan bilangan bulat dari {{min}} sampai {{max}}.",
+    "save": "Simpan",
+    "savingEllipsis": "Menyimpan…"
   }
 }

@@ -1,7 +1,9 @@
 import { Storage } from "@google-cloud/storage";
 import { loadEnv } from "@kompast/env";
 import type { StorageDriver, UploadUrlResult } from "./types";
-import { MAX_UPLOAD_BYTES } from "./limits";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { FileTooLargeError } from "./limits";
 
 const UPLOAD_URL_TTL_MS = 5 * 60 * 1000;
 const DOWNLOAD_URL_TTL_MS = 60 * 1000;
@@ -13,9 +15,9 @@ export function createGcsDriver(): StorageDriver {
   const bucket = storage.bucket(env.GCS_BUCKET);
 
   return {
-    async getUploadUrl(key, { contentType }): Promise<UploadUrlResult> {
+    async getUploadUrl(key, { contentType, maxBytes }): Promise<UploadUrlResult> {
       // Signed into the URL, so GCS rejects an over-size PUT even if the client skips the app-side check.
-      const sizeHeader = { "x-goog-content-length-range": `0,${MAX_UPLOAD_BYTES}` };
+      const sizeHeader = { "x-goog-content-length-range": `0,${maxBytes}` };
       const [uploadUrl] = await bucket.file(key).getSignedUrl({
         version: "v4",
         action: "write",
@@ -44,6 +46,27 @@ export function createGcsDriver(): StorageDriver {
 
     async putObject(key, data, { contentType }) {
       await bucket.file(key).save(data, { contentType, resumable: false });
+    },
+
+    async putObjectStream(key, body, { contentType, maxBytes }) {
+      const file = bucket.file(key);
+      let bytes = 0;
+      const counter = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          bytes += chunk.length;
+          if (bytes > maxBytes) callback(new FileTooLargeError(maxBytes));
+          else callback(null, chunk);
+        },
+      });
+      const source = body instanceof ReadableStream ? Readable.fromWeb(body as never) : (body as NodeJS.ReadableStream);
+      try {
+        await pipeline(source, counter, file.createWriteStream({ resumable: true, contentType }));
+      } catch (err) {
+        // A failed or aborted resumable upload never finalizes an object, but delete in case one was.
+        await file.delete({ ignoreNotFound: true }).catch(() => {});
+        throw err;
+      }
+      return { bytes };
     },
   };
 }

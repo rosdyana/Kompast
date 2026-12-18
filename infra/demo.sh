@@ -119,7 +119,7 @@ cmd_init() {
   	reverse_proxy @collab 127.0.0.1:1234
   	reverse_proxy 127.0.0.1:3000
   	request_body {
-  		max_size 250MB
+  		max_size 2GB
   	}
   	encode zstd gzip
   	header {

@@ -10,13 +10,17 @@ import { PageContainer } from "@kompast/ui/PageContainer";
 import { PageHeader } from "@kompast/ui/PageHeader";
 import { useToast } from "@kompast/ui/Toast";
 import { useTranslation, type SupportedLocale } from "@kompast/i18n";
-import { listTokensFn, createTokenFn, revokeTokenFn, TOKEN_SCOPES } from "@/lib/server-fns/tokens";
+import { listTokensFn, getMcpUrlFn, createTokenFn, revokeTokenFn, TOKEN_SCOPES } from "@/lib/server-fns/tokens";
+import { McpGuide } from "@/components/settings/McpGuide";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
 import { usePageChrome } from "@/components/shell/WorkbenchContext";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/_app/tokens")({
-  loader: () => listTokensFn(),
+  loader: async () => {
+    const [tokens, mcpUrl] = await Promise.all([listTokensFn(), getMcpUrlFn()]);
+    return { tokens, mcpUrl };
+  },
   component: TokensPage,
 });
 
@@ -25,7 +29,7 @@ const INTL_LOCALE: Record<SupportedLocale, string> = { en: "en-US", id: "id-ID",
 function TokensPage() {
   const { t, i18n } = useTranslation("tokens");
   const intlLocale = INTL_LOCALE[i18n.language as SupportedLocale] ?? "en-US";
-  const tokens = Route.useLoaderData();
+  const { tokens, mcpUrl } = Route.useLoaderData();
   const router = useRouter();
   const toast = useToast();
   const [name, setName] = useState("");
@@ -131,6 +135,8 @@ function TokensPage() {
           </div>
         </form>
       </Card>
+
+      <McpGuide mcpUrl={mcpUrl} token={justCreated} />
 
       <h2 className="mb-2 type-headline">{t("activeTokensHeading")}</h2>
       {tokens.length === 0 ? (

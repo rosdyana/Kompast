@@ -1,0 +1,1 @@
+ALTER TABLE "system_settings" ADD COLUMN "max_upload_bytes" bigint;

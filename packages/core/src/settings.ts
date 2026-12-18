@@ -6,6 +6,7 @@ import { encryptSecret, decryptSecret } from "./crypto";
 import { ForbiddenError } from "./permissions";
 import { InvalidInputError } from "./errors";
 import { id } from "./ids";
+import { DEFAULT_MAX_UPLOAD_BYTES, MIN_MAX_UPLOAD_BYTES, MAX_MAX_UPLOAD_BYTES } from "@kompast/storage";
 import type { AiCredentials, EmbeddingCredentials } from "@kompast/ai";
 
 type SystemSettingsRow = typeof schema.systemSettings.$inferSelect;
@@ -571,5 +572,58 @@ export async function updateMailSettings(db: AnyDb, input: UpdateMailSettingsInp
         updatedBy: input.updatedBy,
         updatedAt: new Date(),
       },
+    });
+}
+
+// ── Per-file upload limit ───────────────────────────────────────────────────
+
+export interface UploadLimitView {
+  /** What is enforced now: the saved value, or the default. */
+  effectiveBytes: number;
+  /** The saved value, or null when the default applies. */
+  savedBytes: number | null;
+  defaultBytes: number;
+  minBytes: number;
+  maxBytes: number;
+}
+
+/**
+ * The effective per-file upload limit in bytes (issue attachments, imported
+ * Notion files). Null in system_settings means the default. No admin check:
+ * every upload path needs the number, and it is not a secret.
+ */
+export async function getMaxUploadBytes(db: AnyDb): Promise<number> {
+  const row = await getRow(db);
+  return row?.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
+}
+
+export async function getUploadLimitView(db: AnyDb): Promise<UploadLimitView> {
+  const row = await getRow(db);
+  return {
+    effectiveBytes: row?.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES,
+    savedBytes: row?.maxUploadBytes ?? null,
+    defaultBytes: DEFAULT_MAX_UPLOAD_BYTES,
+    minBytes: MIN_MAX_UPLOAD_BYTES,
+    maxBytes: MAX_MAX_UPLOAD_BYTES,
+  };
+}
+
+export interface UpdateUploadLimitInput {
+  /** Bytes, between 1 MB and 2 GB; null restores the default. */
+  maxUploadBytes: number | null;
+  updatedBy: string;
+}
+
+export async function updateUploadLimit(db: AnyDb, input: UpdateUploadLimitInput) {
+  const bytes = input.maxUploadBytes;
+  if (bytes !== null && (!Number.isInteger(bytes) || bytes < MIN_MAX_UPLOAD_BYTES || bytes > MAX_MAX_UPLOAD_BYTES)) {
+    throw new InvalidInputError("The file size limit must be between 1 MB and 2 GB.");
+  }
+  await db
+    .insert(schema.systemSettings)
+    .values({ id: SYSTEM_SETTINGS_ID, maxUploadBytes: bytes, updatedBy: input.updatedBy, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: schema.systemSettings.id,
+      set: { maxUploadBytes: bytes, updatedBy: input.updatedBy, updatedAt: new Date() },
     });
 }

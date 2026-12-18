@@ -11,6 +11,9 @@ import {
   updateAiSettings,
   getMailSettings,
   updateMailSettings,
+  getMaxUploadBytes,
+  getUploadLimitView,
+  updateUploadLimit,
   updateEmbeddingSettings,
   requireSystemAdmin,
   requireDeploymentAdmin,
@@ -276,6 +279,38 @@ describe("system settings", () => {
     });
     const view = await getMailSettings(db);
     expect(view).toEqual({ driver: "resend", from: "noreply@example.com", hasApiKey: true, hasSmtpUrl: false });
+  });
+
+  it("the per-file upload limit is 500 MB until an admin sets it, and null puts it back", async () => {
+    const MB = 1024 * 1024;
+    // No settings row yet, then a row that never set it (mail saved first).
+    expect(await getMaxUploadBytes(db)).toBe(500 * MB);
+    await updateMailSettings(db, { driver: "resend", from: "noreply@example.com", apiKey: "re_123", updatedBy });
+    expect(await getMaxUploadBytes(db)).toBe(500 * MB);
+
+    await updateUploadLimit(db, { maxUploadBytes: 1536 * MB, updatedBy });
+    expect(await getMaxUploadBytes(db)).toBe(1536 * MB);
+    expect(await getUploadLimitView(db)).toEqual({ effectiveBytes: 1536 * MB, savedBytes: 1536 * MB, defaultBytes: 500 * MB, minBytes: MB, maxBytes: 2048 * MB });
+    // It reads the same inside a tenant transaction, and saving it left the mail settings alone.
+    expect(await db.transaction((tx) => getMaxUploadBytes(tx))).toBe(1536 * MB);
+    expect((await getMailSettings(db)).hasApiKey).toBe(true);
+
+    await updateUploadLimit(db, { maxUploadBytes: null, updatedBy });
+    expect(await getMaxUploadBytes(db)).toBe(500 * MB);
+    expect((await getUploadLimitView(db)).savedBytes).toBeNull();
+  });
+
+  it("refuses a per-file limit outside 1 MB to 2 GB and saves nothing", async () => {
+    const MB = 1024 * 1024;
+    await updateUploadLimit(db, { maxUploadBytes: 200 * MB, updatedBy });
+    for (const bad of [0, MB - 1, 2048 * MB + 1, -5, 1.5 * MB + 0.5, Number.NaN]) {
+      await expect(updateUploadLimit(db, { maxUploadBytes: bad, updatedBy })).rejects.toThrow(InvalidInputError);
+    }
+    await updateUploadLimit(db, { maxUploadBytes: MB, updatedBy });
+    await updateUploadLimit(db, { maxUploadBytes: 2048 * MB, updatedBy });
+    await updateUploadLimit(db, { maxUploadBytes: 200 * MB, updatedBy });
+    await expect(updateUploadLimit(db, { maxUploadBytes: 2048 * MB + 1, updatedBy })).rejects.toThrow(InvalidInputError);
+    expect(await getMaxUploadBytes(db)).toBe(200 * MB);
   });
 });
 

@@ -1,6 +1,6 @@
 import { createFileRoute, useLoaderData, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Bot, Building2, CheckCircle2, Clock, Database, FileLock2, KeyRound, Mail, Settings as SettingsIcon, Users, UsersRound, XCircle } from "lucide-react";
+import { Bell, Bot, Building2, CheckCircle2, Clock, Database, FileLock2, HardDrive, KeyRound, Mail, Settings as SettingsIcon, Users, UsersRound, XCircle } from "lucide-react";
 import { Button } from "@kompast/ui/Button";
 import { Badge } from "@kompast/ui/Badge";
 import { Card } from "@kompast/ui/Card";
@@ -11,6 +11,7 @@ import {
   getIntegrationSettingsFn,
   updateAiSettingsFn,
   updateMailSettingsFn,
+  updateUploadLimitFn,
   updateMicrosoftAuthFn,
   testMicrosoftAuthFn,
   updateEmbeddingSettingsFn,
@@ -36,7 +37,7 @@ import { usePageChrome } from "@/components/shell/WorkbenchContext";
 import { cn } from "@/lib/cn";
 
 /** "integrations" and "roles" are legacy aliases (old links): they resolve to the AI and Members sections. */
-const TAB_KEYS = ["notifications", "general", "members", "teams", "roles", "departedPages", "integrations", "ai", "mail", "embedding", "entra"] as const;
+const TAB_KEYS = ["notifications", "general", "members", "teams", "roles", "departedPages", "integrations", "ai", "mail", "embedding", "entra", "storage"] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
 export const Route = createFileRoute("/_app/settings")({
@@ -68,7 +69,7 @@ function SettingsPage() {
   const isAdmin = data.adminData !== null;
   const globalSettings = data.adminData?.integrations.global ?? null;
   const requested: TabKey = tab === "integrations" ? "ai" : tab === "roles" ? "members" : (tab ?? (isAdmin ? "general" : "notifications"));
-  const isGlobalTab = requested === "ai" || requested === "mail" || requested === "embedding" || requested === "entra";
+  const isGlobalTab = requested === "ai" || requested === "mail" || requested === "embedding" || requested === "entra" || requested === "storage";
   const active: TabKey = !isAdmin ? "notifications" : isGlobalTab && !globalSettings ? "general" : requested;
 
   const groups: { label: string; items: { key: TabKey; label: string; icon: ReactNode; status?: boolean }[] }[] = [
@@ -98,6 +99,7 @@ function SettingsPage() {
               { key: "mail" as const, label: t("tabs.mail"), icon: <Mail size={15} />, status: !!globalSettings.mail.from && (globalSettings.mail.hasApiKey || globalSettings.mail.hasSmtpUrl) },
               { key: "embedding" as const, label: t("tabs.embedding"), icon: <Database size={15} />, status: globalSettings.embedding.hasApiKey && globalSettings.embedding.featuresEnabled },
               { key: "entra" as const, label: t("tabs.entra"), icon: <KeyRound size={15} />, status: !!globalSettings.entra.tenantId && globalSettings.entra.hasClientSecret },
+              { key: "storage" as const, label: t("tabs.storage"), icon: <HardDrive size={15} /> },
             ],
           },
         ]
@@ -181,6 +183,7 @@ function SettingsPage() {
         {active === "embedding" && globalSettings && <EmbeddingSection initial={globalSettings.embedding} />}
         {active === "mail" && globalSettings && <MailSection initial={globalSettings.mail} userEmail={data.adminData?.integrations.userEmail ?? ""} />}
         {active === "entra" && globalSettings && <EntraSection initial={globalSettings.entra} />}
+        {active === "storage" && globalSettings && <StorageSection initial={globalSettings.uploadLimit} />}
       </main>
     </div>
   );
@@ -1035,6 +1038,46 @@ const TEST_EMAIL_POLL_MS = 2000;
 const TEST_EMAIL_TIMEOUT_MS = 45_000;
 
 type TestEmailResult = { kind: "sent" } | { kind: "failed"; error: string | null } | { kind: "queued" } | { kind: "error"; message: string };
+
+const BYTES_PER_MB = 1024 * 1024;
+
+/** Per-file upload limit: attachments and files copied in from Notion. Blank = the default. */
+function StorageSection({ initial }: { initial: Integrations["uploadLimit"] }) {
+  const { t } = useTranslation("settings");
+  const defaultMb = Math.round(initial.defaultBytes / BYTES_PER_MB);
+  const minMb = Math.round(initial.minBytes / BYTES_PER_MB);
+  const maxMb = Math.round(initial.maxBytes / BYTES_PER_MB);
+  const savedMb = initial.savedBytes === null ? "" : String(Math.round(initial.savedBytes / BYTES_PER_MB));
+  const [mb, setMb] = useState(savedMb);
+  const { saving, error, run } = useSave(t("tabs.storage"));
+  const parsed = mb.trim() === "" ? null : Number(mb);
+  const invalid = parsed !== null && (!Number.isInteger(parsed) || parsed < minMb || parsed > maxMb);
+
+  const save = () => run(() => updateUploadLimitFn({ data: { maxUploadBytes: parsed === null ? null : parsed * BYTES_PER_MB } }));
+
+  return (
+    <SettingsSection title={t("storage.heading")} description={t("storage.description")}>
+      <Card>
+        <div className="flex flex-col gap-4 p-5">
+          <FormField label={t("storage.limitLabel")} hint={t("storage.limitHint", { default: defaultMb, min: minMb, max: maxMb })}>
+            <TextField
+              type="number"
+              inputMode="numeric"
+              min={minMb}
+              max={maxMb}
+              step={1}
+              value={mb}
+              onChange={(e) => setMb(e.target.value)}
+              placeholder={String(defaultMb)}
+            />
+          </FormField>
+          {invalid && <p className="text-[13px] text-red">{t("storage.invalid", { min: minMb, max: maxMb })}</p>}
+        </div>
+        <SaveRow saving={saving} error={error} onSave={save} disabled={invalid} label={t("storage.save")} savingLabel={t("storage.savingEllipsis")} />
+      </Card>
+    </SettingsSection>
+  );
+}
 
 function MailSection({ initial, userEmail }: { initial: Integrations["mail"]; userEmail: string }) {
   const { t } = useTranslation("settings");

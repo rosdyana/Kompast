@@ -1,14 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as z from "zod";
 import { requestAttachmentUpload, deleteAttachment, withAuthorizedTenant } from "@kompast/core";
-import { MAX_UPLOAD_BYTES } from "@kompast/storage";
 import { requireAuthContext } from "../session";
 
 const requestUploadSchema = z.object({
   issueId: z.string(),
   fileName: z.string().min(1),
   contentType: z.string().min(1),
-  sizeBytes: z.number().int().positive().max(MAX_UPLOAD_BYTES),
+  // The per-file limit is admin-set, so requestAttachmentUpload checks it at run time.
+  sizeBytes: z.number().int().positive(),
 });
 
 export const requestAttachmentUploadFn = createServerFn({ method: "POST" })

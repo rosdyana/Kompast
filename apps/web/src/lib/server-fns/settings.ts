@@ -18,6 +18,8 @@ import {
   enqueueFullReindex,
   requireSystemAdmin,
   requireDeploymentAdmin,
+  getUploadLimitView,
+  updateUploadLimit,
   isDeploymentAdmin,
   enqueueEmail,
   getEmailDelivery,
@@ -53,7 +55,8 @@ export const getIntegrationSettingsFn = createServerFn({ method: "GET" }).handle
         getMicrosoftAuthSettingsView(db),
         getEmbeddingSettings(db),
         getMicrosoftSignInStatus(),
-      ]).then(([ai, mail, entra, embedding, signInStatus]) => ({ ai, mail, entra: { ...entra, signInStatus }, embedding }))
+        getUploadLimitView(db),
+      ]).then(([ai, mail, entra, embedding, signInStatus, uploadLimit]) => ({ ai, mail, entra: { ...entra, signInStatus }, embedding, uploadLimit }))
     : null;
   const [me] = await db.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, ctx.userId));
   return { global, isSuperAdmin: member?.isSuperAdmin ?? false, userEmail: me?.email ?? "" };
@@ -253,6 +256,20 @@ export const updateMailSettingsFn = createServerFn({ method: "POST" })
     const ctx = await requireAuthContext();
     await requireDeploymentAdmin(db, ctx);
     await updateMailSettings(db, { ...data, updatedBy: ctx.userId });
+    return { ok: true } as const;
+  });
+
+const updateUploadLimitSchema = z.object({
+  /** Bytes, or null to go back to the default. core checks the 1 MB to 2 GB range. */
+  maxUploadBytes: z.number().int().nullable(),
+});
+
+export const updateUploadLimitFn = createServerFn({ method: "POST" })
+  .validator(updateUploadLimitSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    await requireDeploymentAdmin(db, ctx);
+    await updateUploadLimit(db, { maxUploadBytes: data.maxUploadBytes, updatedBy: ctx.userId });
     return { ok: true } as const;
   });
 
