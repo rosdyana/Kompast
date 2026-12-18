@@ -236,7 +236,7 @@ export async function listBacklogIssues(tx: Tx, projectId: string) {
         notInArray(schema.issue.statusId, doneStatusIds),
       ),
     )
-    .orderBy(asc(schema.issue.rank));
+    .orderBy(asc(schema.issue.rank), asc(schema.issue.keySeq));
 }
 
 /**
@@ -254,7 +254,7 @@ export async function listSprintIssues(tx: Tx, sprintId: string) {
     .select()
     .from(schema.issue)
     .where(and(inArray(schema.issue.id, members.map((m) => m.issueId)), isNull(schema.issue.archivedAt)))
-    .orderBy(asc(schema.issue.rank));
+    .orderBy(asc(schema.issue.rank), asc(schema.issue.keySeq));
   // sprintRank is this sprint's own manual-reorder rank (sprint_issue.rank),
   // distinct from issue.rank — see reorderSprintIssue/the schema doc comment
   // on sprint_issue.rank. Null for rows created before drag-reorder shipped,

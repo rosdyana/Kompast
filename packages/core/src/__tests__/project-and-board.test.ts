@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createProject, createWorkflowStatus, createIssueType, setSprintMinutesTemplate, resolveDefaultCreationTarget } from "../project";
 import { createIssue, moveIssue, moveIssues, setIssuesEpic, archiveIssue, recordHistoricalStatusChange } from "../issue";
-import { getBoard } from "../board";
+import { getBoard, updateBoardColumn } from "../board";
 import { requireMembership, requireProjectAccess, withAuthorizedTenant, ForbiddenError } from "../permissions";
 import { id } from "../ids";
 
@@ -605,6 +605,51 @@ describe("project + board service layer", () => {
     });
   });
 
+  describe("moveIssue with both neighbours", () => {
+    it("lands strictly between the predecessor and the successor", async () => {
+      const ctx = { userId, organizationId: orgId };
+      const project = await withAuthorizedTenant(ctx, (tx) => createProject(tx, { organizationId: orgId, teamId, key: "MVB", name: "MVB", actorUserId: userId }));
+      const type = project.issueTypes.find((t) => t.name === "Task")!;
+      const status = project.statuses.find((s) => s.name === "To Do")!;
+      const make = (title: string) =>
+        withAuthorizedTenant(ctx, (tx) => createIssue(tx, { organizationId: orgId, projectId: project.projectId, typeId: type.id, statusId: status.id, title, reporterId: userId }));
+      const [first, second, third, mover] = [await make("1"), await make("2"), await make("3"), await make("4")];
+      await withAuthorizedTenant(ctx, (tx) =>
+        moveIssue(tx, { issueId: mover.issueId, toStatusId: status.id, beforeIssueId: first.issueId, afterIssueId: second.issueId, actorId: userId }),
+      );
+      const board = await withAuthorizedTenant(ctx, (tx) => getBoard(tx, project.boardId));
+      const order = board.columns.flatMap((c) => c.issues).filter((i) => i.projectId === project.projectId).map((i) => i.id);
+      expect(order).toEqual([first.issueId, mover.issueId, second.issueId, third.issueId]);
+    });
+
+    it("lands between two cards whose ranks are equal, and keeps the other cards' order", async () => {
+      const ctx = { userId, organizationId: orgId };
+      const project = await withAuthorizedTenant(ctx, (tx) => createProject(tx, { organizationId: orgId, teamId, key: "MVT", name: "MVT", actorUserId: userId }));
+      const type = project.issueTypes.find((t) => t.name === "Task")!;
+      const todo = project.statuses.find((s) => s.name === "To Do")!;
+      const doing = project.statuses.find((s) => s.name === "In Progress")!;
+      const make = (title: string) =>
+        withAuthorizedTenant(ctx, (tx) => createIssue(tx, { organizationId: orgId, projectId: project.projectId, typeId: type.id, statusId: todo.id, title, reporterId: userId }));
+      const [a, b, c, mover] = [await make("1"), await make("2"), await make("3"), await make("4")];
+      // A status change without a drop spot (issue page, table) gives every card the same rank.
+      for (const i of [c, a, b]) await withAuthorizedTenant(ctx, (tx) => moveIssue(tx, { issueId: i.issueId, toStatusId: doing.id, actorId: userId }));
+      const column = async () => {
+        const board = await withAuthorizedTenant(ctx, (tx) => getBoard(tx, project.boardId));
+        return board.columns.find((col) => col.statusIds.includes(doing.id))!.issues;
+      };
+      const before = await column();
+      expect(new Set(before.map((i) => i.rank)).size).toBe(1);
+      expect(before.map((i) => i.id)).toEqual([a.issueId, b.issueId, c.issueId]);
+
+      await withAuthorizedTenant(ctx, (tx) =>
+        moveIssue(tx, { issueId: mover.issueId, toStatusId: doing.id, beforeIssueId: b.issueId, afterIssueId: c.issueId, actorId: userId }),
+      );
+      const after = await column();
+      expect(after.map((i) => i.id)).toEqual([a.issueId, b.issueId, mover.issueId, c.issueId]);
+      expect(new Set(after.map((i) => i.rank)).size).toBe(4);
+    });
+  });
+
   describe("statusEnteredAt on board cards", () => {
     const ctx = { userId, organizationId: orgId };
 
@@ -695,6 +740,28 @@ describe("project + board service layer", () => {
 
       const after = await cardFor(s.boardId, first.issueId);
       expect(after?.statusEnteredAt).toEqual(before?.statusEnteredAt);
+    });
+
+    it("a done issue in a column without a stuck threshold falls back to createdAt; with one it reads the history time", async () => {
+      const s = await setupBoard("STE");
+      const project = await withAuthorizedTenant(ctx, (tx) => getBoard(tx, s.boardId));
+      const doneStatus = (await admin.select().from(schema.workflowStatus).where(eq(schema.workflowStatus.projectId, s.projectId))).find(
+        (st) => st.category === "done",
+      )!;
+      const doneColumn = project.columns.find((c) => c.statusIds.includes(doneStatus.id))!;
+      const { issueId } = await createInTodo(s, "Finish me");
+      await withAuthorizedTenant(ctx, (tx) => moveIssue(tx, { issueId, toStatusId: doneStatus.id, actorId: userId }));
+      const [row] = await admin.select().from(schema.issue).where(eq(schema.issue.id, issueId));
+      const [hist] = await admin
+        .select()
+        .from(schema.issueHistory)
+        .where(and(eq(schema.issueHistory.issueId, issueId), eq(schema.issueHistory.field, "status")));
+
+      expect(doneColumn.stuckAfterDays).toBeNull();
+      expect((await cardFor(s.boardId, issueId))?.statusEnteredAt).toEqual(row!.createdAt);
+
+      await withAuthorizedTenant(ctx, (tx) => updateBoardColumn(tx, { projectId: s.projectId, columnId: doneColumn.id, stuckAfterDays: 3 }));
+      expect((await cardFor(s.boardId, issueId))?.statusEnteredAt).toEqual(hist!.createdAt);
     });
 
     it("a backdated status row from recordHistoricalStatusChange is honoured when it is the latest", async () => {

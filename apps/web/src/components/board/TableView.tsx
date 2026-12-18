@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useRouter, Link, useLoaderData } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Pencil, Plus, X } from "lucide-react";
+import { Link, useLoaderData } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Layers, Link2, ListOrdered, Maximize2, Minimize2, Pencil, Plus, X } from "lucide-react";
 import { useCopyIssueLink } from "@/components/shared/use-copy-issue-link";
 import { DndContext, useDraggable, useDroppable, type DragEndEvent } from "@dnd-kit/core";
 import { Avatar, UnassignedAvatar } from "@kompast/ui/Avatar";
@@ -31,11 +31,11 @@ import { compareAssigneeGroups, useBoardSensors } from "./project-shared";
 import { useWorkbench } from "@/components/shell/WorkbenchContext";
 import { cn } from "@/lib/cn";
 import { FilterBuilder } from "./FilterBuilder";
+import { useIssueSaves, type IssueChange, type IssuePatch } from "./optimistic-issues";
 
 type BoardData = Awaited<ReturnType<typeof getProjectBoardFn>>;
 type BaseIssue = BoardData["columns"][number]["issues"][number];
 type FlatIssue = BaseIssue & { columnId: string; columnName: string; columnColor: string; sprintRank?: string | null };
-type Patch = Partial<Pick<FlatIssue, "title" | "typeId" | "statusId" | "columnId" | "columnName" | "columnColor" | "assigneeId" | "epicId" | "priority" | "storyPoints" | "dueDate">>;
 
 const INTL_LOCALE: Record<SupportedLocale, string> = { en: "en-US", id: "id-ID", "zh-Hant": "zh-Hant-TW" };
 const SORT_FIELDS: SortField[] = ["manual", "priority", "dueDate", "points", "key", "epic", "label", "status", "title", "assignee"];
@@ -191,18 +191,18 @@ function TableRow({
   onToggleSelect: (shiftKey: boolean) => void;
 }) {
   const { t } = useTranslation("board");
-  const router = useRouter();
   const toast = useToast();
   const { t: tCommon } = useTranslation("common");
   const copyIssueLink = useCopyIssueLink();
-  const [pending, setPending] = useState<Patch>({});
+  const saveIssue = useIssueSaves();
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState(issue.title);
   const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({ id: issue.id, disabled: !dragEnabled });
   const { setNodeRef: setDropRef, isOver } = useDroppable({ id: issue.id });
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, opacity: isDragging ? 0.5 : 1 } : undefined;
 
-  const view: FlatIssue = { ...issue, ...pending };
+  // The board data given to the table already has unconfirmed edits drawn on it.
+  const view = issue;
   const type = data.issueTypes.find((tp) => tp.id === view.typeId);
   const priority = data.priorityLevels.find((p) => p.key === view.priority);
   const assignee = view.assigneeId ? usersById.get(view.assigneeId) : undefined;
@@ -212,21 +212,14 @@ function TableRow({
   const teamId = data.project.teamId ?? "none";
   const issueKey = `${data.project.key}-${issue.keySeq}`;
 
-  async function save(patch: Patch, run: () => Promise<unknown>) {
-    setPending((p) => ({ ...p, ...patch }));
+  async function save(change: IssueChange, run: () => Promise<unknown>) {
     try {
-      await run();
-      await router.invalidate();
+      await saveIssue(change, run);
     } catch (err) {
       toast.show({ tone: "error", title: t("tableEdit.saveFailed", { key: issueKey }), description: err instanceof Error ? err.message : undefined });
-    } finally {
-      setPending((p) => {
-        const next = { ...p };
-        for (const k of Object.keys(patch)) delete next[k as keyof Patch];
-        return next;
-      });
     }
   }
+  const patchOf = (patch: IssuePatch): IssueChange => ({ kind: "patch", issueId: issue.id, patch });
 
   const statusOptions: SelectOption[] = data.columns.map((c) => ({ value: c.id, label: c.name, icon: <StatusDot color={c.color} /> }));
   const priorityOptions: SelectOption[] = [...data.priorityLevels]
@@ -244,7 +237,7 @@ function TableRow({
     const next = titleDraft.trim();
     setRenaming(false);
     if (!next || next === issue.title) return;
-    save({ title: next }, () => updateIssueTitleFn({ data: { issueId: issue.id, title: next } }));
+    save(patchOf({ title: next }), () => updateIssueTitleFn({ data: { issueId: issue.id, title: next } }));
   }
 
   return (
@@ -302,7 +295,7 @@ function TableRow({
             value={view.typeId}
             options={typeOptions}
             width={200}
-            onSelect={(v) => v !== view.typeId && save({ typeId: v }, () => updateIssueTypeFn({ data: { issueId: issue.id, typeId: v } }))}
+            onSelect={(v) => v !== view.typeId && save(patchOf({ typeId: v }), () => updateIssueTypeFn({ data: { issueId: issue.id, typeId: v } }))}
             display={<IssueTypeIcon type={type} size={16} />}
           />
           {renaming ? (
@@ -370,7 +363,7 @@ function TableRow({
             const col = data.columns.find((c) => c.id === columnId);
             const toStatusId = col?.statusIds[0];
             if (!col || !toStatusId || columnId === view.columnId) return;
-            save({ columnId, columnName: col.name, columnColor: col.color, statusId: toStatusId }, () =>
+            save({ kind: "move", issueId: issue.id, toStatusId }, () =>
               moveIssueFn({ data: { issueId: issue.id, toStatusId } }),
             );
           }}
@@ -386,7 +379,7 @@ function TableRow({
           onSelect={(v) => {
             const next = v || null;
             if (next === view.assigneeId) return;
-            save({ assigneeId: next }, () => updateIssueAssigneeFn({ data: { issueId: issue.id, assigneeId: next } }));
+            save(patchOf({ assigneeId: next }), () => updateIssueAssigneeFn({ data: { issueId: issue.id, assigneeId: next } }));
           }}
           display={
             assignee ? (
@@ -413,7 +406,7 @@ function TableRow({
             onSelect={(v) => {
               const next = v || null;
               if (next === view.epicId) return;
-              save({ epicId: next }, () => updateIssueEpicFn({ data: { issueId: issue.id, epicId: next } }));
+              save(patchOf({ epicId: next }), () => updateIssueEpicFn({ data: { issueId: issue.id, epicId: next } }));
             }}
             display={
               epic ? (
@@ -433,7 +426,7 @@ function TableRow({
           value={view.priority}
           options={priorityOptions}
           width={200}
-          onSelect={(v) => v !== view.priority && save({ priority: v }, () => updateIssuePriorityFn({ data: { issueId: issue.id, priority: v } }))}
+          onSelect={(v) => v !== view.priority && save(patchOf({ priority: v }), () => updateIssuePriorityFn({ data: { issueId: issue.id, priority: v } }))}
           display={priority ? <PriorityIcon priority={priority} showLabel className="text-[13.5px] text-text-2" /> : <span className="text-text-3">{view.priority}</span>}
         />
       </td>
@@ -446,7 +439,7 @@ function TableRow({
           onSave={(raw) => {
             const next = raw === "" ? null : Number(raw);
             if (next !== null && (Number.isNaN(next) || next < 0)) return;
-            save({ storyPoints: next }, () => updateIssueStoryPointsFn({ data: { issueId: issue.id, storyPoints: next } }));
+            save(patchOf({ storyPoints: next }), () => updateIssueStoryPointsFn({ data: { issueId: issue.id, storyPoints: next } }));
           }}
           display={
             view.storyPoints != null ? (
@@ -465,7 +458,7 @@ function TableRow({
           onSave={(raw) => {
             // Noon local time, so the stored instant can't roll into the previous/next day across time zones.
             const next = raw ? new Date(`${raw}T12:00:00`) : null;
-            save({ dueDate: next }, () => updateIssueDatesFn({ data: { issueId: issue.id, dueDate: next ? next.toISOString() : null } }));
+            save(patchOf({ dueDate: next }), () => updateIssueDatesFn({ data: { issueId: issue.id, dueDate: next ? next.toISOString() : null } }));
           }}
           display={(() => {
             if (!view.dueDate) return <span className="text-text-3">–</span>;
@@ -481,6 +474,30 @@ function TableRow({
       </td>
     </tr>
   );
+}
+
+/**
+ * Makes everything in the app shell except `el` and its ancestors inert, so
+ * Tab can't reach the page hidden behind the full screen table. Portaled
+ * menus, dialogs and toasts live outside the shell and stay usable.
+ */
+function inertAround(el: HTMLElement): () => void {
+  const changed: HTMLElement[] = [];
+  const shellRoot = document.getElementById("main-content")?.parentElement;
+  for (let node = el; shellRoot?.contains(node) && node !== shellRoot && node.parentElement; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
+      sibling.inert = true;
+      changed.push(sibling);
+    }
+  }
+  return () => {
+    for (const sibling of changed) sibling.inert = false;
+  };
+}
+
+function isTextField(target: EventTarget | null) {
+  return target instanceof HTMLElement && target.matches("input:not([type=checkbox]), textarea, select, [contenteditable=true]");
 }
 
 /** Toolbar chip that opens a SelectMenu. */
@@ -521,25 +538,30 @@ function ToolbarPicker({
 
 export function TableView({
   data,
+  fullscreenTitle,
   sprintContext,
 }: {
   data: BoardData;
+  /** Heading shown above the table while it fills the window. */
+  fullscreenTitle?: ReactNode;
   /** reorderDisabledReason: set when the rows can't be manually reordered (e.g. the next sprint's issues are merged in); shown in place of the usual hint. */
   sprintContext?: { sprintId: string; onReordered?: () => void; reorderDisabledReason?: string };
 }) {
   const { t, i18n } = useTranslation("board");
   const intlLocale = INTL_LOCALE[i18n.language as SupportedLocale] ?? "en-US";
-  const router = useRouter();
+  const saveIssue = useIssueSaves();
   const shell = useLoaderData({ from: "/_app" });
   const { openCreateIssue } = useWorkbench();
   const [error, setError] = useState<string | null>(null);
-  const [reorderBusy, setReorderBusy] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const lastToggledRef = useRef<string | null>(null);
   const [epicMenuOpen, setEpicMenuOpen] = useState(false);
   const epicMenuRef = useRef<HTMLButtonElement>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
   const toast = useToast();
   const config = normalizeTableViewConfig(data.tableView.config);
 
@@ -606,10 +628,11 @@ export function TableView({
     const next = { ...config, ...patch };
     setError(null);
     try {
-      await updateTableViewFn({
-        data: { viewId: data.tableView.id, groupBy: next.groupBy, swimlaneBy: next.swimlaneBy, sort: next.sort, filters: next.filters, statusOrder: next.statusOrder },
-      });
-      await router.invalidate();
+      await saveIssue({ kind: "tableView", viewId: data.tableView.id, config: next }, () =>
+        updateTableViewFn({
+          data: { viewId: data.tableView.id, groupBy: next.groupBy, swimlaneBy: next.swimlaneBy, sort: next.sort, filters: next.filters, statusOrder: next.statusOrder },
+        }),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : t("genericError"));
     }
@@ -633,14 +656,21 @@ export function TableView({
       return next.size === prev.size ? prev : next;
     });
   }, [visibleKey]);
+  // Escape clears the selection first, then leaves full screen. An Escape that closed a dialog, cancelled a
+  // cell edit or cancelled a drag does neither of the latter (open menus stop the event before it gets here).
   useEffect(() => {
-    if (selected.size === 0) return;
+    if (selected.size === 0 && !fullscreen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(new Set());
+      if (e.key !== "Escape") return;
+      if (selected.size > 0) setSelected(new Set());
+      else if (!e.defaultPrevented && !draggingRef.current && !isTextField(e.target)) setFullscreen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected.size]);
+  }, [selected.size, fullscreen]);
+  useEffect(() => {
+    if (fullscreen && rootRef.current) return inertAround(rootRef.current);
+  }, [fullscreen]);
 
   function toggleSelect(issueId: string, shiftKey: boolean) {
     setSelected((prev) => {
@@ -667,18 +697,25 @@ export function TableView({
   async function bulkSetEpic(epicId: string | null) {
     const issueIds = visibleIds.filter((id) => selected.has(id));
     if (issueIds.length === 0) return;
+    // Epics can't sit under an epic; the server skips them too.
+    const eligible = issueIds.filter((id) => {
+      const row = flat.find((i) => i.id === id);
+      return row && data.issueTypes.find((tp) => tp.id === row.typeId)?.hierarchyLevel !== 0;
+    });
     setBulkBusy(true);
     setError(null);
+    setSelected(new Set());
     try {
-      const result = await setIssuesEpicFn({ data: { issueIds, epicId } });
+      const result = await saveIssue(
+        eligible.map((issueId) => ({ kind: "patch", issueId, patch: { epicId } }) as const),
+        () => setIssuesEpicFn({ data: { issueIds, epicId } }),
+        { reload: sprintContext?.onReordered },
+      );
       const epic = epicId ? data.candidateEpics.find((e) => e.id === epicId) : undefined;
       toast.show({
         title: epic ? t("tableEdit.epicSetToast", { count: result.updated, epic: epic.title }) : t("tableEdit.epicClearedToast", { count: result.updated }),
         description: result.skipped > 0 ? t("tableEdit.epicSkippedEpics", { count: result.skipped }) : undefined,
       });
-      setSelected(new Set());
-      await router.invalidate();
-      sprintContext?.onReordered?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("genericError"));
     } finally {
@@ -693,7 +730,8 @@ export function TableView({
   const sensors = useBoardSensors({ keyboard: true });
 
   async function handleDragEnd(event: DragEndEvent) {
-    if (!manualModeActive || !sprintContext || reorderBusy) return;
+    draggingRef.current = false;
+    if (!manualModeActive || !sprintContext) return;
     const { active, over } = event;
     if (!over) return;
     const activeId = String(active.id);
@@ -703,15 +741,15 @@ export function TableView({
     const { beforeIssueId, afterIssueId } = computeReorderTargets(orderedIssueIds, activeId, overId);
     if (!beforeIssueId && !afterIssueId) return;
 
-    setReorderBusy(true);
     setError(null);
     try {
-      await reorderSprintIssueFn({ data: { sprintId: sprintContext.sprintId, issueId: activeId, beforeIssueId, afterIssueId } });
-      sprintContext.onReordered?.();
+      await saveIssue(
+        { kind: "sprintRank", sprintId: sprintContext.sprintId, issueId: activeId, beforeIssueId, afterIssueId },
+        () => reorderSprintIssueFn({ data: { sprintId: sprintContext.sprintId, issueId: activeId, beforeIssueId, afterIssueId } }),
+        { reload: sprintContext.onReordered },
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : t("genericError"));
-    } finally {
-      setReorderBusy(false);
     }
   }
 
@@ -735,8 +773,17 @@ export function TableView({
   const th = "h-9 px-2 text-left text-[12.5px] font-medium text-text-3 whitespace-nowrap";
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <div className="kp-table flex flex-col gap-2">
+    <DndContext
+      sensors={sensors}
+      onDragStart={() => {
+        draggingRef.current = true;
+      }}
+      onDragEnd={handleDragEnd}
+      // Reset after the Escape that cancelled the drag has reached the window listener above.
+      onDragCancel={() => setTimeout(() => (draggingRef.current = false))}
+    >
+      <div ref={rootRef} className={cn("kp-table flex flex-col gap-2", fullscreen && "fixed inset-0 z-[55] bg-bg px-4 py-3 sm:px-6")}>
+        {fullscreen && fullscreenTitle && <div className="flex flex-wrap items-center gap-2">{fullscreenTitle}</div>}
         <div className="flex flex-wrap items-center gap-1">
           <ToolbarPicker
             ariaLabel={t("tableView.groupLabel")}
@@ -806,6 +853,15 @@ export function TableView({
           />
           {sprintContext && !manualModeActive && <span className="ml-2 text-[12.5px] text-text-3">{sprintContext.reorderDisabledReason ?? t("tableView.reorderDisabledHint")}</span>}
           <span className="ml-auto text-[12.5px] tabular-nums text-text-3">{t("tableEdit.issueCount", { count: sorted.length })}</span>
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            title={fullscreen ? t("tableView.exitFullscreenHint") : undefined}
+            className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-text-2 hover:bg-surface-3 hover:text-text"
+          >
+            {fullscreen ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+            {fullscreen ? t("tableView.exitFullscreen") : t("tableView.fullscreen")}
+          </button>
         </div>
 
         {error && <p className="rounded-[6px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
@@ -839,7 +895,7 @@ export function TableView({
           </div>
         )}
 
-        <div className="kp-table-scroll max-h-[calc(100vh-240px)] min-h-[160px] overflow-auto rounded-[8px] border border-border bg-surface">
+        <div className={cn("kp-table-scroll min-h-[160px] overflow-auto rounded-[8px] border border-border bg-surface", !fullscreen && "max-h-[calc(100vh-240px)]")}>
           <table className="w-full min-w-[1160px] border-separate border-spacing-0 text-[14px]">
             <thead className="sticky top-0 z-[5] bg-surface-2">
               <tr>

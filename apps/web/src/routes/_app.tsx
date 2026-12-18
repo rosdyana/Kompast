@@ -29,6 +29,9 @@ export const Route = createFileRoute("/_app")({
     const pageTree = await pageTreePromise;
     return { ...shell, pages: pageTree.pages, loadSeq, favoriteIds: pageTree.favoriteIds };
   },
+  // Only on entry or when invalidated. By default any reload of the current URL
+  // also reruns this loader, whatever filter router.invalidate() was given.
+  shouldReload: ({ cause }) => cause === "enter",
   component: AppShell,
   // Only reached when this route's own loader fails (no shell data to render
   // the sidebar with), so it gets the full-screen page. Errors in child routes

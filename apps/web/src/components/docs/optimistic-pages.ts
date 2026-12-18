@@ -1,5 +1,8 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
+import { createOptimisticStore, nextLoadSeq } from "@/lib/optimistic";
 import { sameTreeSpace, type TreePage } from "./tree-drop";
+
+export { nextLoadSeq };
 
 /**
  * Changes the user just made to a doc tree, shown before the server answers.
@@ -93,52 +96,16 @@ export function applyPageChange<T extends OptimisticPage>(pages: T[], change: Pa
   return [...rest.slice(0, index), moved, ...rest.slice(index)];
 }
 
-/** Orders page loads and confirmations in this tab. Not a timestamp: the first load is the server's, whose clock may differ. */
-let clock = 0;
-/** Take this before requesting a page list, and pass it on as the list's `loadSeq`. */
-export const nextLoadSeq = () => (typeof window === "undefined" ? 0 : ++clock);
-
-/** Long after any reload has delivered the change; only keeps the list from growing. */
-const FORGET_MS = 60_000;
-
-type Entry = { key: number; change: PageChange; confirmedSeq?: number };
-const NONE: Entry[] = [];
-let entries: Entry[] = NONE;
-let nextKey = 1;
-const listeners = new Set<() => void>();
-
-function set(next: Entry[]) {
-  entries = next;
-  listeners.forEach((fn) => fn());
-}
+const store = createOptimisticStore<PageChange>();
 
 /** Shows a change right away. Only ever called from event handlers, so the module state stays empty during SSR. */
-export function showPageChange(change: PageChange) {
-  const key = nextKey++;
-  const drop = () => set(entries.filter((e) => e.key !== key));
-  set([...entries, { key, change }]);
-  return {
-    /** The server did it. `final` replaces the change when the answer adds something to it (a copy's real id). */
-    confirm: (final: PageChange = change) => {
-      const confirmedSeq = ++clock;
-      set(entries.map((e) => (e.key === key ? { key, change: final, confirmedSeq } : e)));
-      setTimeout(drop, FORGET_MS);
-    },
-    drop,
-  };
-}
-
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-};
+export const showPageChange = store.show;
 
 /** `pages` with the user's own changes they don't contain yet. `projectId` is the list's project, or null for the sidebar. */
 export function useOptimisticPages<T extends OptimisticPage>(pages: T[], loadSeq: number, projectId: string | null): T[] {
-  const current = useSyncExternalStore(subscribe, () => entries, () => NONE);
+  const missing = store.useMissing(loadSeq);
   return useMemo(() => {
-    const missing = current.filter((e) => e.confirmedSeq === undefined || e.confirmedSeq > loadSeq);
     if (missing.length === 0) return pages;
-    return missing.reduce((list, e) => applyPageChange(list, e.change), pages).filter((p) => (p.projectId ?? null) === projectId);
-  }, [pages, current, loadSeq, projectId]);
+    return missing.reduce((list, c) => applyPageChange(list, c), pages).filter((p) => (p.projectId ?? null) === projectId);
+  }, [pages, missing, projectId]);
 }

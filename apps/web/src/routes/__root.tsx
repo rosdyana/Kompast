@@ -9,6 +9,9 @@ import { getDevLoginStatusFn } from "@/lib/server-fns/dev-login";
 import { getThemeFn } from "@/lib/server-fns/theme";
 import { getRequestLocaleFn } from "@/lib/server-fns/locale";
 
+/** Set once the setup check has passed in this tab; later client navigations skip it. Never set on the server or for "not configured". */
+let setupChecked = false;
+
 export const Route = createRootRoute({
   // Gates the ENTIRE app, not just /login: until Microsoft Entra ID is
   // configured, every route bounces to /setup — there is no working sign-in
@@ -19,14 +22,25 @@ export const Route = createRootRoute({
   // needed to reach /login and sign in as the seeded dev-admin account.
   beforeLoad: async ({ location }) => {
     if (location.pathname === "/setup" || location.pathname.startsWith("/api/")) return;
+    if (setupChecked) return;
+    const passed = () => {
+      if (typeof window !== "undefined") setupChecked = true;
+    };
     const devLogin = await getDevLoginStatusFn();
     // Dev login and demo mode both have a working password sign-in, so
     // neither needs a real Entra tenant to get past /setup.
-    if (devLogin.enabled || devLogin.demo.enabled) return;
+    if (devLogin.enabled || devLogin.demo.enabled) return passed();
     const status = await getSetupStatusFn();
     if (!status.isConfigured) throw redirect({ to: "/setup" });
+    passed();
   },
-  loader: async () => ({ theme: await getThemeFn(), locale: await getRequestLocaleFn() }),
+  loader: async () => {
+    const [theme, locale] = await Promise.all([getThemeFn(), getRequestLocaleFn()]);
+    return { theme, locale };
+  },
+  // Only on entry or when invalidated. By default any reload of the current URL
+  // also reruns this loader, whatever filter router.invalidate() was given.
+  shouldReload: ({ cause }) => cause === "enter",
   head: () => ({
     meta: [
       { charSet: "utf-8" },
