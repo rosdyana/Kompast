@@ -20,6 +20,20 @@ export const kompastViewBlockConfig = {
 };
 
 /**
+ * Linked view of a database (a page with type "database"), inline in a doc.
+ * Same server-schema and guest-redaction treatment as kompastView: the ids
+ * must never reach a guest's HTML (see redactEmbedsForGuests).
+ */
+export const databaseViewBlockConfig = {
+  type: "databaseView" as const,
+  propSchema: {
+    databasePageId: { default: "" as string },
+    viewId: { default: "" as string },
+  },
+  content: "none" as const,
+};
+
+/**
  * Inline @mention of another page. title/icon are denormalized into the
  * mention's own props at insert time (not looked up live) — simplest and
  * fastest to render, at the cost of a mention not updating if the target
@@ -102,6 +116,13 @@ export function createServerSchema() {
   const kompastViewServerSpec = createBlockSpec(kompastViewBlockConfig, {
     render: () => ({ dom: document.createElement("div") }),
   });
+  const databaseViewServerSpec = createBlockSpec(databaseViewBlockConfig, {
+    render: () => {
+      const dom = document.createElement("div");
+      dom.textContent = "[Database view]";
+      return { dom };
+    },
+  });
   const mentionServerSpec = createInlineContentSpec(mentionInlineConfig, {
     render: (inlineContent: any) => {
       const dom = document.createElement("span");
@@ -126,7 +147,7 @@ export function createServerSchema() {
   });
 
   return BlockNoteSchema.create({
-    blockSpecs: { ...defaultBlockSpecs, kompastView: kompastViewServerSpec() },
+    blockSpecs: { ...defaultBlockSpecs, kompastView: kompastViewServerSpec(), databaseView: databaseViewServerSpec() },
     inlineContentSpecs: {
       ...defaultInlineContentSpecs,
       mention: mentionServerSpec,
@@ -150,6 +171,11 @@ export function redactEmbedsForGuests(blocks: any[]): any[] {
           type: "paragraph",
           content: [{ type: "text", text: "📊 Kanban table — open in Kompast to view", styles: {} }],
         }
-      : { ...block, children: block.children ? redactEmbedsForGuests(block.children) : block.children },
+      : block.type === "databaseView"
+        ? {
+            type: "paragraph",
+            content: [{ type: "text", text: "🗂 Database view — open in Kompast to view", styles: {} }],
+          }
+        : { ...block, children: block.children ? redactEmbedsForGuests(block.children) : block.children },
   );
 }

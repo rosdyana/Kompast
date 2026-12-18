@@ -1,0 +1,261 @@
+{
+  "untitled": "Tanpa judul",
+  "common": {
+    "cancel": "Batal",
+    "close": "Tutup",
+    "retry": "Coba lagi",
+    "save": "Simpan"
+  },
+  "types": {
+    "text": "Teks",
+    "number": "Angka",
+    "select": "Pilihan",
+    "multi_select": "Pilihan ganda",
+    "date": "Tanggal",
+    "person": "Orang",
+    "checkbox": "Kotak centang",
+    "url": "URL"
+  },
+  "virtual": {
+    "title": "Judul",
+    "created_time": "Waktu dibuat",
+    "last_edited_time": "Terakhir diubah",
+    "created_by": "Dibuat oleh"
+  },
+  "colors": {
+    "gray": "Abu-abu",
+    "blue": "Biru",
+    "green": "Hijau",
+    "amber": "Kuning",
+    "red": "Merah",
+    "violet": "Ungu"
+  },
+  "errors": {
+    "generic": "Terjadi kesalahan.",
+    "noAccess": "Tidak ada akses, atau database ini sudah tidak ada",
+    "loadRows": "Baris tidak dapat dimuat",
+    "saveRow": "Perubahan tidak dapat disimpan",
+    "saveView": "Pengaturan tampilan Anda tidak dapat disimpan",
+    "saveForEveryone": "Tampilan tidak dapat disimpan untuk semua orang",
+    "createRow": "Baris tidak dapat ditambahkan",
+    "moveRow": "Baris tidak dapat dipindahkan",
+    "createView": "Tampilan tidak dapat ditambahkan",
+    "updateView": "Tampilan tidak dapat diperbarui",
+    "deleteView": "Tampilan tidak dapat dihapus",
+    "addOption": "Opsi tidak dapat ditambahkan"
+  },
+  "toolbar": {
+    "filter": "Filter",
+    "sort": "Urutkan",
+    "properties": "Properti",
+    "group": "Grup",
+    "search": "Cari baris",
+    "clearSearch": "Hapus pencarian",
+    "new": "Baru"
+  },
+  "views": {
+    "label": "Tampilan",
+    "add": "Tambah tampilan",
+    "addTable": "Tampilan tabel",
+    "addBoard": "Tampilan papan",
+    "defaultTable": "Tabel",
+    "defaultBoard": "Papan",
+    "copyName": "{{name}} (salinan)",
+    "menu": "Opsi untuk tampilan {{name}}",
+    "rename": "Ubah nama",
+    "duplicate": "Duplikat",
+    "layoutTable": "Tampilkan sebagai tabel",
+    "layoutBoard": "Tampilkan sebagai papan",
+    "delete": "Hapus tampilan",
+    "lastView": "Database harus punya minimal satu tampilan",
+    "deleteTitle": "Hapus tampilan ini?",
+    "deleteBody": "“{{name}}” akan dihapus untuk semua orang. Baris tetap ada."
+  },
+  "personal": {
+    "onlyYou": "Hanya Anda yang melihat perubahan ini",
+    "saveForEveryone": "Simpan untuk semua orang",
+    "reset": "Atur ulang",
+    "savedForEveryone": "Tampilan disimpan untuk semua orang"
+  },
+  "filter": {
+    "empty": "Belum ada filter. Tambahkan aturan untuk menyaring baris.",
+    "emptyGroup": "Grup ini belum punya aturan.",
+    "where": "Di mana",
+    "and": "Dan",
+    "or": "Atau",
+    "groupOperator": "Cocokkan semua atau salah satu aturan",
+    "addRule": "Tambah aturan filter",
+    "addGroup": "Tambah grup filter",
+    "removeRule": "Hapus aturan filter",
+    "removeGroup": "Hapus grup filter",
+    "property": "Properti",
+    "operator": "Kondisi",
+    "value": "Nilai",
+    "choose": "Pilih…",
+    "me": "Saya",
+    "active": "Filter aktif",
+    "groupChip_other": "{{count}} aturan dalam grup",
+    "date": "Tanggal",
+    "dateFrom": "Dari tanggal",
+    "dateTo": "Sampai tanggal",
+    "dateMode": "Jenis tanggal",
+    "exactDate": "Tanggal tertentu",
+    "dateRange": "Rentang tanggal",
+    "op": {
+      "contains": "mengandung",
+      "does_not_contain": "tidak mengandung",
+      "equals": "adalah",
+      "does_not_equal": "bukan",
+      "starts_with": "diawali dengan",
+      "ends_with": "diakhiri dengan",
+      "eq": "=",
+      "neq": "≠",
+      "gt": ">",
+      "gte": "≥",
+      "lt": "<",
+      "lte": "≤",
+      "date_is": "adalah",
+      "date_before": "sebelum",
+      "date_after": "setelah",
+      "date_on_or_before": "pada atau sebelum",
+      "date_on_or_after": "pada atau setelah",
+      "date_between": "di antara",
+      "is": "adalah",
+      "is_not": "bukan",
+      "has_any": "salah satu dari",
+      "has_none": "bukan salah satu dari",
+      "is_checked": "dicentang",
+      "is_not_checked": "tidak dicentang",
+      "is_empty": "kosong",
+      "is_not_empty": "tidak kosong"
+    },
+    "relative": {
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "yesterday": "Kemarin",
+      "this_week": "Minggu ini",
+      "last_week": "Minggu lalu",
+      "next_week": "Minggu depan",
+      "this_month": "Bulan ini",
+      "last_month": "Bulan lalu",
+      "next_month": "Bulan depan",
+      "past_7_days": "7 hari terakhir",
+      "next_7_days": "7 hari ke depan",
+      "past_30_days": "30 hari terakhir",
+      "next_30_days": "30 hari ke depan"
+    }
+  },
+  "sort": {
+    "empty": "Baris dalam urutan manual. Tambahkan pengurutan untuk mengurutkan berdasarkan properti.",
+    "add": "Tambah pengurutan",
+    "property": "Urutkan menurut",
+    "toggleDirection": "Ubah arah pengurutan",
+    "ascending": "Naik",
+    "descending": "Turun",
+    "remove": "Hapus pengurutan",
+    "clear": "Hapus semua pengurutan"
+  },
+  "properties": {
+    "hint": "Pilih kolom dan urutannya. Ini hanya disimpan untuk Anda; “Simpan untuk semua orang” membagikannya.",
+    "alwaysShown": "Selalu tampil",
+    "hidden": "Tersembunyi",
+    "add": "Tambah properti",
+    "edit": "Ubah properti {{name}}",
+    "editShort": "Ubah properti",
+    "hide": "Sembunyikan {{name}}",
+    "hideShort": "Sembunyikan kolom",
+    "show": "Tampilkan {{name}}"
+  },
+  "property": {
+    "addTitle": "Tambah properti",
+    "editTitle": "Ubah properti",
+    "name": "Nama",
+    "nameRequired": "Beri nama pada properti.",
+    "type": "Tipe",
+    "typeChangeWarning": "Mengubah tipe akan mengonversi nilai jika memungkinkan (misalnya teks ke angka). Nilai yang tidak bisa dikonversi akan dikosongkan.",
+    "cleared_other": "{{count}} nilai tidak dapat dikonversi dan dikosongkan",
+    "options": "Opsi",
+    "optionName": "Nama opsi",
+    "optionColor": "Warna opsi",
+    "addOption": "Tambah opsi",
+    "removeOption": "Hapus opsi",
+    "preview": "Opsi",
+    "removedOptionsWarning_other": "{{count}} opsi dihapus: opsi itu dikosongkan dari semua baris.",
+    "numberFormat": "Format angka",
+    "formatNumber": "Angka",
+    "formatPercent": "Persen",
+    "formatCurrency": "Mata uang",
+    "currency": "Kode mata uang",
+    "currencyHint": "Tiga huruf, seperti USD atau IDR.",
+    "includeTime": "Sertakan waktu",
+    "delete": "Hapus properti",
+    "deleteConfirm": "Hapus “{{name}}” beserta semua nilainya?",
+    "deleteYes": "Ya, hapus"
+  },
+  "table": {
+    "empty": "Belum ada baris",
+    "emptyHint": "Tambahkan baris pertama untuk mulai mengisi database ini.",
+    "noMatches": "Tidak ada baris yang cocok",
+    "noMatchesHint": "Coba ubah atau hapus filter dan pencarian.",
+    "clearFilters": "Hapus filter",
+    "count_other": "{{count}} baris",
+    "loadMore": "Muat lebih banyak",
+    "loading": "Memuat…",
+    "resize": "Ubah lebar kolom {{name}}",
+    "rowTitle": "Judul baris",
+    "renameRow": "Ubah nama baris"
+  },
+  "board": {
+    "groupBy": "Kelompokkan menurut",
+    "choose": "Pilih…",
+    "hideEmpty": "Sembunyikan grup kosong",
+    "noGroupBy": "Pilih properti untuk pengelompokan",
+    "noGroupByHint": "Papan memerlukan properti Pilihan atau Orang. Tambahkan di Properti.",
+    "noValue": "Tanpa {{name}}",
+    "columnLabel_other": "Kolom, {{count}} baris",
+    "newInColumn": "Baris baru di kolom ini"
+  },
+  "cell": {
+    "empty": "Kosong",
+    "edit": "Ubah {{name}}"
+  },
+  "picker": {
+    "search": "Cari…",
+    "searchOrCreate": "Cari atau buat…",
+    "create": "Buat “{{name}}”",
+    "clear": "Hapus",
+    "noMatches": "Tidak ada yang cocok"
+  },
+  "date": {
+    "start": "Tanggal",
+    "end": "Tanggal akhir",
+    "endDate": "Tanggal akhir",
+    "clear": "Hapus",
+    "done": "Selesai"
+  },
+  "person": {
+    "unknown": "Orang tidak dikenal"
+  },
+  "reorder": {
+    "handle": "Seret untuk mengubah urutan"
+  },
+  "embedded": {
+    "open": "Buka database"
+  },
+  "panel": {
+    "label": "Properti",
+    "created": "Dibuat {{when}}",
+    "edited": "Diubah {{when}}",
+    "by": "oleh"
+  },
+  "dnd": {
+    "start": "{{name}} diangkat.",
+    "over": "{{name}} berada di atas {{target}}.",
+    "overNone": "{{name}} tidak berada di atas area tujuan.",
+    "end": "{{name}} dilepas di {{target}}.",
+    "endNone": "{{name}} dilepas.",
+    "cancel": "Pemindahan {{name}} dibatalkan.",
+    "instructions": "Untuk mengangkat item, tekan Spasi. Gunakan tombol panah untuk memindahkannya, tekan Spasi lagi untuk melepas, atau Escape untuk membatalkan.",
+    "item": "item"
+  }
+}

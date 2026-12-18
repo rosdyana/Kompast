@@ -7,6 +7,8 @@ export interface SelectOption {
   value: string;
   label: string;
   icon?: ReactNode;
+  /** The icon already spells the label out (a lozenge, a person chip): keep the label for search and screen readers only. */
+  hideLabel?: boolean;
   /** Secondary text, right-aligned (an email, a key). */
   hint?: string;
   /** Extra text matched by the search box but not shown. */
@@ -157,7 +159,7 @@ export function SelectMenu(props: SingleSelectMenuProps | MultiSelectMenuProps) 
                   </span>
                 )}
                 {o.icon !== undefined && <span className="grid flex-none place-items-center">{o.icon}</span>}
-                <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                <span className={o.hideLabel ? "sr-only" : "min-w-0 flex-1 truncate"}>{o.label}</span>{o.hideLabel && <span aria-hidden className="flex-1" />}
                 {o.hint && <span className="max-w-[45%] flex-none truncate text-[12px] text-text-3">{o.hint}</span>}
                 {!props.multiple && selected && <Check size={15} strokeWidth={2} className="flex-none text-accent" />}
               </button>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLoaderData, useParams } from "@tanstack/react-router";
-import { ChevronRight, CopyPlus, FileText, FolderInput, Link2, MoreHorizontal, PenLine, Plus, Star, Trash2 } from "lucide-react";
+import { ChevronRight, CopyPlus, FileText, FolderInput, Link2, MoreHorizontal, PenLine, Plus, Star, Table2, Trash2 } from "lucide-react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Popover } from "@kompast/ui/Popover";
 import { MenuItem, MenuList, MenuSeparator } from "@kompast/ui/Menu";
@@ -24,6 +24,8 @@ export interface DocsTreePage {
   privateOwnerId?: string | null;
   /** Non-empty = a Private page its owner shared with these people (sidebar "Shared"). */
   sharedWith?: string[];
+  /** "doc" | "template" | "database". A database shows as a leaf and takes no dropped pages. */
+  type?: string;
   /** A copy the server hasn't confirmed yet (optimistic-pages.ts). */
   pending?: boolean;
 }
@@ -45,7 +47,7 @@ interface TreeProps {
   onChanged?: () => Promise<unknown> | void;
 }
 
-export function PageIcon({ icon, size = 16, className }: { icon: string | null | undefined; size?: number; className?: string }) {
+export function PageIcon({ icon, size = 16, className, type }: { icon: string | null | undefined; size?: number; className?: string; type?: string }) {
   if (icon) {
     return (
       <span aria-hidden className={cn("inline-grid flex-none place-items-center leading-none", className)} style={{ width: size, height: size, fontSize: size - 1 }}>
@@ -53,6 +55,7 @@ export function PageIcon({ icon, size = 16, className }: { icon: string | null |
       </span>
     );
   }
+  if (type === "database") return <Table2 aria-hidden size={size - 1} strokeWidth={1.75} className={cn("flex-none text-text-3", className)} />;
   return <FileText aria-hidden size={size - 1} strokeWidth={1.75} className={cn("flex-none text-text-3", className)} />;
 }
 
@@ -155,7 +158,7 @@ function RowMenu({
             {t("docsTree.rename")}
           </MenuItem>
         )}
-        {onAddChild && allow(access?.canEdit) && (
+        {onAddChild && page.type !== "database" && allow(access?.canEdit) && (
           <MenuItem icon={<Plus size={15} />} disabled={loading} onClick={run(() => onAddChild(page.id))}>
             {t("docsTree.addChild")}
           </MenuItem>
@@ -196,8 +199,10 @@ function RowMenu({
 
 function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; depth: number }) {
   const { t } = useTranslation(["docs", "common"]);
-  const children = tree.byParent.get(page.id) ?? [];
-  const isOpen = tree.expanded.has(page.id);
+  const isDatabase = page.type === "database";
+  // A database is a leaf in the tree: its rows are listed in its own view, never here.
+  const children = isDatabase ? [] : (tree.byParent.get(page.id) ?? []);
+  const isOpen = !isDatabase && tree.expanded.has(page.id);
   const isActive = tree.activeId === page.id;
   const [menuOpen, setMenuOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -207,6 +212,7 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
   const draggable = useDraggable({ id: `drag:${page.id}`, disabled: !dnd || renaming || page.pending });
   const droppable = useDroppable({
     id: rowDropId(page.id),
+    // The row stays a target for the before/after zones; its middle ("inside") is refused by resolveTreeDrop.
     disabled: !dnd || page.pending,
     data: { kind: "row", pageId: page.id, expandedWithChildren: isOpen && children.length > 0, hasChildren: children.length > 0, isOpen },
   });
@@ -236,7 +242,7 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
     return (
       <div aria-busy className="flex h-[30px] items-center rounded-[6px] pr-1 text-[14px] text-text-3 opacity-60" style={{ paddingLeft: 4 + depth * 14 }}>
         <span className="grid h-6 w-6 flex-none place-items-center">
-          <PageIcon icon={page.icon} size={16} />
+          <PageIcon icon={page.icon} size={16} type={page.type} />
         </span>
         <span className="truncate pl-1.5">{page.title || t("untitled")}</span>
       </div>
@@ -268,19 +274,22 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
         )}
         <button
           type="button"
-          onClick={() => tree.toggle(page.id)}
+          onClick={() => (isDatabase ? undefined : tree.toggle(page.id))}
+          tabIndex={isDatabase ? -1 : undefined}
           aria-label={isOpen ? t("docsTree.collapse") : t("docsTree.expand")}
           aria-expanded={isOpen}
           className="relative grid h-6 w-6 flex-none place-items-center rounded-[4px] text-text-3 hover:bg-surface-4 hover:text-text"
         >
-          <span className="transition-opacity group-hover/row:opacity-0">
-            <PageIcon icon={page.icon} size={16} />
+          <span className={cn("transition-opacity", !isDatabase && "group-hover/row:opacity-0")}>
+            <PageIcon icon={page.icon} size={16} type={page.type} />
           </span>
-          <ChevronRight
-            size={14}
-            strokeWidth={2}
-            className={cn("absolute opacity-0 transition group-hover/row:opacity-100", isOpen && "rotate-90")}
-          />
+          {!isDatabase && (
+            <ChevronRight
+              size={14}
+              strokeWidth={2}
+              className={cn("absolute opacity-0 transition group-hover/row:opacity-100", isOpen && "rotate-90")}
+            />
+          )}
         </button>
         {renaming ? (
           <RenameInput page={page} onDone={() => setRenaming(false)} onSave={(title) => void tree.actions.rename(page.id, title)} />
@@ -308,7 +317,7 @@ function TreeNode({ page, depth, ...tree }: TreeProps & { page: DocsTreePage; de
         >
           <MoreHorizontal size={14} strokeWidth={2} />
         </button>
-        {tree.onAddChild && (
+        {tree.onAddChild && !isDatabase && (
           <button
             type="button"
             onClick={() => tree.onAddChild!(page.id)}

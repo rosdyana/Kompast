@@ -85,7 +85,7 @@ function TrashPage() {
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border bg-surface px-4 py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_130px_auto]"
             >
               <span className="flex min-w-0 items-center gap-2.5">
-                <PageIcon icon={page.icon} size={17} />
+                <PageIcon icon={page.icon} size={17} type={page.type} />
                 <span className="truncate text-[14.5px] text-text">{page.title || <span className="text-text-3">{t("untitled")}</span>}</span>
               </span>
               <span className="hidden text-[13px] tabular-nums text-text-3 sm:block" title={page.archivedAt ? new Date(page.archivedAt).toLocaleString(intlLocale) : undefined}>

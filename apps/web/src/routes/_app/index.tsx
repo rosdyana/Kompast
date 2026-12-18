@@ -23,7 +23,7 @@ const INTL_LOCALE: Record<SupportedLocale, string> = { en: "en-US", id: "id-ID",
 const DAY = 86_400_000;
 
 type Summary = Awaited<ReturnType<typeof getHomeSummaryFn>>;
-type ShellPage = { id: string; title: string; icon: string | null; parentPageId: string | null; updatedAt?: string | Date };
+type ShellPage = { id: string; title: string; icon: string | null; type?: string; parentPageId: string | null; updatedAt?: string | Date };
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -139,7 +139,7 @@ function HomePage() {
                     params={{ pageId: p.id }}
                     className="flex h-10 items-center gap-2.5 rounded-[6px] px-2 hover:bg-surface-3"
                   >
-                    <PageIcon icon={p.icon} size={18} />
+                    <PageIcon icon={p.icon} size={18} type={p.type} />
                     <span className={cn("min-w-0 flex-1 truncate text-[14px]", !p.title && "text-text-3")}>{p.title || t("untitled")}</span>
                     {p.updatedAt && (
                       <span className="flex-none text-[12px] text-text-3">{t("edited", { time: relative(new Date(p.updatedAt), intlLocale) })}</span>

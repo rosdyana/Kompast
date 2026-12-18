@@ -52,6 +52,14 @@ alter table page_comment_revision enable row level security;
 alter table page_comment_revision force row level security;
 alter table page_favorite enable row level security;
 alter table page_favorite force row level security;
+alter table database_property enable row level security;
+alter table database_property force row level security;
+alter table page_property_value enable row level security;
+alter table page_property_value force row level security;
+alter table database_view enable row level security;
+alter table database_view force row level security;
+alter table database_view_personal enable row level security;
+alter table database_view_personal force row level security;
 alter table share_link enable row level security;
 alter table share_link force row level security;
 alter table ydoc_state enable row level security;
@@ -412,6 +420,31 @@ create policy tenant_isolation_page_comment_revision on page_comment_revision
 drop policy if exists tenant_isolation_page_favorite on page_favorite;
 create policy tenant_isolation_page_favorite on page_favorite
   using (page_id in (select id from page));
+
+-- Databases (Notion-style): schema, values and views inherit visibility from the
+-- database/row page, like page_version. A personal view config is also private
+-- to its user. Written as a correlated EXISTS rather than `page_id in (select id
+-- from page)`: the IN form is a hashed subplan that scans (and RLS-filters) the
+-- whole page table once per statement, ~40 ms at a few thousand pages even to
+-- read 100 rows; EXISTS is an index lookup per row touched. Same visibility.
+drop policy if exists tenant_isolation_database_property on database_property;
+create policy tenant_isolation_database_property on database_property
+  using (exists (select 1 from page where page.id = database_property.database_page_id));
+
+drop policy if exists tenant_isolation_page_property_value on page_property_value;
+create policy tenant_isolation_page_property_value on page_property_value
+  using (exists (select 1 from page where page.id = page_property_value.page_id));
+
+drop policy if exists tenant_isolation_database_view on database_view;
+create policy tenant_isolation_database_view on database_view
+  using (exists (select 1 from page where page.id = database_view.database_page_id));
+
+drop policy if exists tenant_isolation_database_view_personal on database_view_personal;
+create policy tenant_isolation_database_view_personal on database_view_personal
+  using (
+    user_id = current_setting('app.current_user', true)
+    and view_id in (select id from database_view)
+  );
 
 drop policy if exists tenant_isolation_share_link on share_link;
 create policy tenant_isolation_share_link on share_link

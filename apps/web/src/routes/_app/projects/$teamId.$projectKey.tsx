@@ -152,7 +152,8 @@ const NO_PAGES: Awaited<ReturnType<typeof listProjectPagesFn>> = [];
 
 function ProjectDocsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation("board");
-  const { createPage } = useWorkbench();
+  const { t: tDocs } = useTranslation("docs");
+  const { createPage, createDatabase } = useWorkbench();
   const [loaded, setLoaded] = useState<{ pages: Awaited<ReturnType<typeof listProjectPagesFn>>; loadSeq: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -173,6 +174,9 @@ function ProjectDocsTab({ projectId }: { projectId: string }) {
     <div className="mx-auto w-full max-w-[880px] px-4 pb-12 pt-5 sm:px-6">
       <div className="mb-4 flex items-center gap-3">
         <p className="flex-1 type-small text-text-2">{t("docsTab.subtitle")}</p>
+        <Button variant="outline" size="sm" onClick={() => createDatabase({ projectId })}>
+          <Table2 size={15} /> {tDocs("newDatabase")}
+        </Button>
         <Button variant="primary" size="sm" onClick={newPage}>
           <Plus size={15} /> {t("docsTab.newPageButton")}
         </Button>

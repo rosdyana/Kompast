@@ -18,6 +18,7 @@ export const NAMESPACES = [
   "board",
   "issue",
   "workflow",
+  "database",
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 

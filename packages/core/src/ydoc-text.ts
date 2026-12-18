@@ -21,8 +21,8 @@ const STRUCTURAL = new Set(["blockGroup", "blockContainer", "table", "tableRow",
 /** Table cells: their text joins the row's " | " line. tableHeader is what BlockNote uses for the header row. */
 const TABLE_CELL = new Set(["tableCell", "tableHeader"]);
 
-/** Live data embeds (a board's table view) — never indexed as page text. */
-const SKIPPED = new Set(["kompastView"]);
+/** Live data embeds (a board's table view, a linked database view) — never indexed as page text. */
+const SKIPPED = new Set(["kompastView", "databaseView"]);
 
 /** All text inside a node, in document order. Only string inserts count — embeds are dropped. */
 function textOf(node: Y.XmlElement | Y.XmlText | Y.XmlFragment): string {

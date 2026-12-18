@@ -18,6 +18,7 @@ export interface DepartedMemberPageTree {
   rootId: string;
   title: string;
   icon: string | null;
+  type: string;
   archived: boolean;
   owner: { id: string; name: string; email: string };
   /** Pages in the tree, root included. */
@@ -37,6 +38,7 @@ async function departedOwnerPages(tx: Tx, organizationId: string, actorUserId: s
       parentPageId: schema.page.parentPageId,
       title: schema.page.title,
       icon: schema.page.icon,
+      type: schema.page.type,
       archivedAt: schema.page.archivedAt,
       privateOwnerId: schema.page.privateOwnerId,
       sharedWith: schema.page.sharedWith,
@@ -75,6 +77,7 @@ export async function listDepartedMemberPages(tx: Tx, ctx: AuthContext): Promise
       rootId: r.id,
       title: r.title,
       icon: r.icon,
+      type: r.type,
       archived: r.archivedAt !== null,
       owner: ownerById.get(r.privateOwnerId!) ?? { id: r.privateOwnerId!, name: r.privateOwnerId!, email: "" },
       pageCount: size(r.id),

@@ -15,6 +15,7 @@ import type enDocs from "./locales/en/docs.json";
 import type enBoard from "./locales/en/board.json";
 import type enIssue from "./locales/en/issue.json";
 import type enWorkflow from "./locales/en/workflow.json";
+import type enDatabase from "./locales/en/database.json";
 
 declare module "i18next" {
   interface CustomTypeOptions {
@@ -36,6 +37,7 @@ declare module "i18next" {
       board: typeof enBoard;
       issue: typeof enIssue;
       workflow: typeof enWorkflow;
+      database: typeof enDatabase;
     };
   }
 }

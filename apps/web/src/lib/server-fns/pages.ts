@@ -182,17 +182,17 @@ export const getPageDetailFn = createServerFn({ method: "GET" })
       // Breadcrumb trail, root first. Walked server-side because the shell's
       // tree only holds workspace-level pages, not project-filed ones; the
       // visited-set guards against a (core-prevented) parent cycle.
-      const ancestors: { id: string; title: string; icon: string | null }[] = [];
+      const ancestors: { id: string; title: string; icon: string | null; type: string }[] = [];
       const seen = new Set<string>([page.id]);
       let parentId = page.parentPageId;
       while (parentId && !seen.has(parentId) && ancestors.length < 12) {
         seen.add(parentId);
         const [parent] = await tx
-          .select({ id: schema.page.id, title: schema.page.title, icon: schema.page.icon, parentPageId: schema.page.parentPageId })
+          .select({ id: schema.page.id, title: schema.page.title, icon: schema.page.icon, type: schema.page.type, parentPageId: schema.page.parentPageId })
           .from(schema.page)
           .where(eq(schema.page.id, parentId));
         if (!parent) break;
-        ancestors.unshift({ id: parent.id, title: parent.title, icon: parent.icon });
+        ancestors.unshift({ id: parent.id, title: parent.title, icon: parent.icon, type: parent.type });
         parentId = parent.parentPageId;
       }
       const [project] = page.projectId
@@ -362,7 +362,7 @@ export const listMoveTargetsFn = createServerFn({ method: "GET" })
       const excluded = new Set([pageId, ...(await collectDescendantIds(tx, pageId))]);
       const all = await listPageTree(tx, ctx.organizationId);
       const candidates = all.filter(
-        (p) => !excluded.has(p.id) && (!p.privateOwnerId || p.privateOwnerId === ctx.userId || p.sharedWith.includes(ctx.userId)),
+        (p) => !excluded.has(p.id) && p.type !== "database" && (!p.privateOwnerId || p.privateOwnerId === ctx.userId || p.sharedWith.includes(ctx.userId)),
       );
       const editable = await filterAccessiblePages(tx, candidates, ctx, "edit");
       return editable.map((p) => ({
@@ -609,6 +609,8 @@ export const setPageTemplateFn = createServerFn({ method: "POST" })
     const ctx = await requireAuthContext();
     await withAuthorizedTenant(ctx, async (tx) => {
       await requirePageAccess(tx, data.pageId, ctx, "edit");
+      // updatePageMeta would overwrite type "database", orphaning its properties and views.
+      if ((await getPage(tx, data.pageId)).type === "database") throw new UserFacingError("A database can't be turned into a template");
       await updatePageMeta(tx, data.pageId, { type: data.isTemplate ? "template" : "doc" });
     });
     return { ok: true } as const;

@@ -76,7 +76,7 @@ export const page = pgTable(
     title: text("title").notNull().default(""),
     icon: text("icon"),
     cover: text("cover"),
-    type: text("type", { enum: ["doc", "template"] }).notNull().default("doc"),
+    type: text("type", { enum: ["doc", "template", "database"] }).notNull().default("doc"),
     /** Fractional index among siblings sharing the same parentPageId (see board issue.rank). */
     rank: rank("rank").notNull(),
     archivedAt: timestamp("archived_at"),

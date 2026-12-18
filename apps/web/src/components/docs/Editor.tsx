@@ -1,6 +1,7 @@
 import "@blocknote/core/style.css";
 import "@blocknote/shadcn/style.css";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import * as Y from "yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
@@ -8,6 +9,7 @@ import { filterSuggestionItems } from "@blocknote/core/extensions";
 import {
   useCreateBlockNote,
   SuggestionMenuController,
+  SideMenuController,
   getDefaultReactSlashMenuItems,
   FormattingToolbar,
   FormattingToolbarController,
@@ -21,6 +23,9 @@ import { useTheme } from "@kompast/ui/theme";
 import { VersionHistory } from "./VersionHistory";
 import { PageIcon } from "./DocsTree";
 import { kompastViewBlockSpec } from "./KompastViewBlock";
+import { databaseViewBlockSpec, DatabaseViewPickerDialog } from "./DatabaseViewBlock";
+import { DocEditorContext, KompastSideMenu } from "./TableConvertMenu";
+import { createDatabaseFn } from "@/lib/server-fns/databases";
 import { mermaidCodeBlockSpec } from "./mermaid-code-block";
 import { mentionInlineSpec } from "./MentionInlineContent";
 import { issueMentionInlineSpec } from "@/components/shared/IssueMentionInlineContent";
@@ -92,7 +97,7 @@ function colorForUser(userId: string) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see KompastViewBlock.tsx: TS's structural check on
 // mixed-shape BlockSpecs records rejects this merge even though it's exactly BlockNote's own documented pattern.
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, codeBlock: mermaidCodeBlockSpec as any, kompastView: kompastViewBlockSpec() as any },
+  blockSpecs: { ...defaultBlockSpecs, codeBlock: mermaidCodeBlockSpec as any, kompastView: kompastViewBlockSpec() as any, databaseView: databaseViewBlockSpec() as any },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
     mention: mentionInlineSpec as any,
@@ -125,6 +130,8 @@ type DocEditorProps = {
   historyButton?: boolean;
   /** Hands the live editor to the page (title Enter → focus, version restore from the ⋯ menu). */
   onEditorReady?: (editor: DocEditorHandle) => void;
+  /** A short editor (a database's description) instead of the full-page 40vh minimum. */
+  compact?: boolean;
 };
 
 /**
@@ -163,7 +170,7 @@ export function DocEditor(props: DocEditorProps) {
     if (provider) provider.configuration.token = collabToken;
   }, [provider, collabToken]);
 
-  if (!provider) return <div className="kp-doc min-h-[40vh]" />;
+  if (!provider) return <div className={props.compact ? "kp-doc min-h-[3rem]" : "kp-doc min-h-[40vh]"} />;
   return <CollabEditor key={`${pageId}`} provider={provider} {...props} />;
 }
 
@@ -175,13 +182,17 @@ function CollabEditor({
   userName,
   historyButton = true,
   onEditorReady,
+  compact = false,
 }: DocEditorProps & { provider: HocuspocusProvider }) {
   const { t } = useTranslation("docs");
   const { t: tCommon } = useTranslation("common");
   const { theme } = useTheme();
   const { locale, dictionary } = useBlockNoteDictionary();
   const toast = useToast();
+  const router = useRouter();
   const [aiCapture, setAiCapture] = useState<AiSelectionCapture | null>(null);
+  // The block a "Database view" slash command was issued from; the picker inserts after it.
+  const [dbPickerAnchor, setDbPickerAnchor] = useState<string | null>(null);
   const uploadContentImage = reportingUpload(
     (file) => uploadPageImage(pageId, file, "content"),
     (err) => toast.show({ tone: "error", title: tCommon("imageUploadFailed"), description: err instanceof Error ? err.message : undefined }),
@@ -230,14 +241,26 @@ function CollabEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
+  async function insertInlineDatabase() {
+    const currentBlock = editor.getTextCursorPosition().block;
+    try {
+      const created = await createDatabaseFn({ data: { parentPageId: pageId } });
+      editor.insertBlocks([{ type: "databaseView", props: { databasePageId: created.pageId, viewId: created.viewId } }] as any, currentBlock, "after");
+      void router.invalidate(); // the new database is a child page: refresh the sidebar tree
+    } catch (err) {
+      toast.show({ tone: "error", title: t("databaseBlock.createFailed"), description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
   return (
+    <DocEditorContext.Provider value={{ pageId, canEdit }}>
     <div className="kp-doc">
       {canEdit && historyButton && (
         <div className="mb-2 flex justify-end">
           <VersionHistory pageId={pageId} editor={editor} />
         </div>
       )}
-      <BlockNoteView editor={editor} editable={canEdit} theme={theme} slashMenu={false} formattingToolbar={false} className="min-h-[40vh] pb-8 pt-1">
+      <BlockNoteView editor={editor} editable={canEdit} theme={theme} slashMenu={false} sideMenu={false} formattingToolbar={false} className={compact ? "min-h-[3rem] pb-2 pt-1" : "min-h-[40vh] pb-8 pt-1"}>
         <FormattingToolbarController
           formattingToolbar={() => (
             <FormattingToolbar>
@@ -246,6 +269,7 @@ function CollabEditor({
             </FormattingToolbar>
           )}
         />
+        {canEdit && <SideMenuController sideMenu={KompastSideMenu} />}
         <SuggestionMenuController
           triggerCharacter="/"
           getItems={async (query) =>
@@ -259,6 +283,18 @@ function CollabEditor({
                     editor.insertBlocks([{ type: "kompastView" }], currentBlock, "after");
                   },
                   aliases: ["kanban", "board", "tabel", "table", "view"],
+                  group: "Kompast",
+                },
+                {
+                  title: t("databaseBlock.slashItem"),
+                  onItemClick: () => setDbPickerAnchor(editor.getTextCursorPosition().block.id),
+                  aliases: ["database", "db", "view", "tabel", "table", "filter"],
+                  group: "Kompast",
+                },
+                {
+                  title: t("databaseBlock.newInlineSlashItem"),
+                  onItemClick: () => void insertInlineDatabase(),
+                  aliases: ["database", "db", "inline", "new", "baru", "table", "tabel"],
                   group: "Kompast",
                 },
                 {
@@ -344,7 +380,7 @@ function CollabEditor({
               .map((p) => ({
                 title: p.title || t("untitled"),
                 subtext: undefined,
-                icon: <PageIcon icon={p.icon} size={16} />,
+                icon: <PageIcon icon={p.icon} size={16} type={p.type} />,
                 group: tCommon("mentionGroupPages"),
                 onItemClick: () => {
                   editor.insertInlineContent([
@@ -359,6 +395,17 @@ function CollabEditor({
         />
       </BlockNoteView>
       <AiSelectionDialog editor={editor as never} capture={aiCapture} onClose={() => setAiCapture(null)} />
+      <DatabaseViewPickerDialog
+        open={dbPickerAnchor !== null}
+        onClose={() => setDbPickerAnchor(null)}
+        onPick={(databasePageId, viewId) => {
+          const anchor = dbPickerAnchor && editor.getBlock(dbPickerAnchor);
+          const block = { type: "databaseView", props: { databasePageId, viewId } };
+          if (anchor) editor.insertBlocks([block] as any, anchor, "after");
+          else editor.insertBlocks([block] as any, editor.document[editor.document.length - 1]!, "after");
+        }}
+      />
     </div>
+    </DocEditorContext.Provider>
   );
 }

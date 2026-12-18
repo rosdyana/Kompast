@@ -7,6 +7,7 @@ import { requireApiAuth } from "@/lib/api-auth";
 import { jsonResponse, handleApiRoute } from "@/lib/api-response";
 import { resolvePage } from "@/lib/api-resolvers";
 import { createServerEditor } from "@/lib/server-editor";
+import { rowPropertiesMarkdown } from "@/lib/database-api";
 
 const updatePageSchema = z.object({
   title: z.string().min(1).optional(),
@@ -31,6 +32,8 @@ export const Route = createFileRoute("/api/v1/pages/$pageId")({
               const blocks = editor.yDocToBlocks(ydoc, "document-store");
               content = await editor.blocksToMarkdownLossy(blocks);
             }
+            // A database row lists its property values above the content, like the MCP get_page.
+            content = (await rowPropertiesMarkdown(tx, page.id)) + content;
 
             return jsonResponse({
               id: page.id,

@@ -166,7 +166,8 @@
     "colLocation": "Lokasi",
     "colCreatedBy": "Dibuat oleh",
     "colUpdated": "Terakhir diedit",
-    "rootLocation": "Tingkat atas"
+    "rootLocation": "Tingkat atas",
+    "newDatabaseButton": "Database baru"
   },
   "trash": {
     "trashHeading": "Sampah",
@@ -357,5 +358,37 @@
     "replace": "Ganti teks terpilih",
     "failed": "Permintaan AI gagal: {{message}}",
     "selectionChanged": "Teks yang dipilih berubah saat AI menulis, jadi hasilnya hanya bisa disisipkan di bawah."
+  },
+  "newDatabase": "Database baru",
+  "databaseDoc": {
+    "backToDatabase": "Kembali ke {{title}}",
+    "shareNote": "Tampilan database tidak tersedia di tautan bersama."
+  },
+  "databaseBlock": {
+    "slashItem": "Tampilan database",
+    "newInlineSlashItem": "Database inline baru",
+    "pickerTitle": "Sisipkan tampilan database",
+    "searchPlaceholder": "Cari database",
+    "databasesHeading": "Database",
+    "viewsHeading": "Tampilan",
+    "spaceWorkspace": "Workspace",
+    "spacePrivate": "Pribadi",
+    "noDatabases": "Belum ada database. Buat dengan \"Database baru\".",
+    "noMatches": "Tidak ada database yang cocok",
+    "loadFailed": "Gagal memuat database",
+    "insert": "Sisipkan",
+    "viewFallbackName": "Tabel",
+    "noAccess": "Tidak ada akses atau sudah dihapus",
+    "createFailed": "Gagal membuat database",
+    "pickPrompt": "Pilih database untuk ditampilkan di sini",
+    "placeholderGuest": "Tampilan database"
+  },
+  "convertTable": {
+    "menuItem": "Ubah jadi database",
+    "done_other": "Database dibuat dengan {{count}} baris",
+    "hint": "Riwayat Versi dapat memulihkan tabel lama.",
+    "failed": "Gagal mengubah tabel",
+    "undo": "Urungkan",
+    "undoFailed": "Gagal mengurungkan konversi"
   }
 }

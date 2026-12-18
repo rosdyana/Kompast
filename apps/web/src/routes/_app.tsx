@@ -5,6 +5,7 @@ import { ToastProvider, useToast } from "@kompast/ui/Toast";
 import { useTranslation } from "@kompast/i18n";
 import { getWorkspaceShellFn } from "@/lib/server-fns/workspace";
 import { listPageTreeFn, createPageFn } from "@/lib/server-fns/pages";
+import { createDatabaseFn } from "@/lib/server-fns/databases";
 import { nextLoadSeq } from "@/components/docs/optimistic-pages";
 import { useLiveShell } from "@/lib/use-live-shell";
 import { AppSidebar, type SidebarShellData } from "@/components/shell/AppSidebar";
@@ -101,6 +102,26 @@ function Workbench() {
     [router, toast, t],
   );
 
+  const createDatabase = useCallback(
+    async (opts?: { parentPageId?: string | null; projectId?: string | null; teamId?: string | null; private?: boolean }) => {
+      try {
+        const created = await createDatabaseFn({
+          data: {
+            parentPageId: opts?.parentPageId ?? undefined,
+            projectId: opts?.projectId ?? undefined,
+            teamId: opts?.teamId ?? undefined,
+            private: opts?.private || undefined,
+          },
+        });
+        await router.navigate({ to: "/docs/$pageId", params: { pageId: created.pageId } });
+        await router.invalidate();
+      } catch (err) {
+        toast.show({ tone: "error", title: t("common:somethingWentWrong"), description: err instanceof Error ? err.message : undefined });
+      }
+    },
+    [router, toast, t],
+  );
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const mod = e.metaKey || e.ctrlKey;
@@ -138,11 +159,12 @@ function Workbench() {
       openCreateIssue,
       openShortcuts: () => setShortcutsOpen(true),
       createPage,
+      createDatabase,
       openNotionImport: (target: NotionImportTarget) => setNotionImportTarget(target),
       chrome,
       setChrome,
     }),
-    [openCreateIssue, createPage, chrome],
+    [openCreateIssue, createPage, createDatabase, chrome],
   );
 
   return (

@@ -68,6 +68,17 @@ describe("pageStateToPlainText", () => {
     );
   });
 
+  it("skips databaseView embeds entirely", () => {
+    const state = buildState((frag) => {
+      const group = appendBlock(frag, "blockGroup");
+      leafBlock(group, "paragraph", "Visible text.");
+      const embedContainer = appendBlock(group, "blockContainer");
+      const embed = appendBlock(embedContainer, "databaseView");
+      appendText(embed, "DB-EMBED-TEXT");
+    });
+    expect(pageStateToPlainText(state)).toBe("Visible text.");
+  });
+
   it("skips kompastView embeds entirely, even when they carry text", () => {
     const state = buildState((frag) => {
       const group = appendBlock(frag, "blockGroup");

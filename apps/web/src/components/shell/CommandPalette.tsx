@@ -154,7 +154,7 @@ export function CommandPalette({
       group: t("palette.pages"),
       label: p.title || t("palette.untitled"),
       text: p.title || t("palette.untitled"),
-      icon: <PageIcon icon={p.icon} size={16} />,
+      icon: <PageIcon icon={p.icon} size={16} type={p.type} />,
       run: go(() => router.navigate({ to: "/docs/$pageId", params: { pageId: p.id } })),
     }));
 

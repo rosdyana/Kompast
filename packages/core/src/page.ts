@@ -3,6 +3,8 @@ import type { Tx } from "./types";
 import { id } from "./ids";
 import { rankBetween } from "./rank";
 import { enqueueReindex } from "./rag-queue";
+import { UserFacingError } from "./errors";
+import { copyDatabaseSchema } from "./database-copy";
 
 export interface CreatePageInput {
   organizationId: string;
@@ -18,7 +20,12 @@ export interface CreatePageInput {
   parentPageId?: string | null;
   title?: string;
   icon?: string;
-  type?: "doc" | "template";
+  type?: "doc" | "template" | "database";
+  /**
+   * Skip the embedding-index job for this page. Only database rows set it: creating 5,000 rows must not
+   * queue 5,000 jobs. A later title edit (updatePageMeta) or content edit (collab) still indexes the page.
+   */
+  skipReindex?: boolean;
   actorUserId: string;
 }
 
@@ -168,7 +175,7 @@ export async function createPage(tx: Tx, input: CreatePageInput) {
     createdBy: input.actorUserId,
   });
   // Title alone is indexable, so every new page is queued. Its body (if any) is picked up by the next Yjs save.
-  await enqueueReindex(tx, { organizationId: input.organizationId, entityType: "page", entityId: pageId });
+  if (!input.skipReindex) await enqueueReindex(tx, { organizationId: input.organizationId, entityType: "page", entityId: pageId });
 
   const [page] = await tx.select().from(schema.page).where(eq(schema.page.id, pageId));
   return page!;
@@ -200,6 +207,10 @@ export async function listPageTree(tx: Tx, organizationId: string, projectId?: s
   if (projectId !== undefined) {
     conditions.push(projectId ? eq(schema.page.projectId, projectId) : isNull(schema.page.projectId));
   }
+  // Database rows (children of a database page) never appear in tree payloads: the database shows as a leaf.
+  conditions.push(
+    sql`not exists (select 1 from page d where d.id = ${schema.page.parentPageId} and d.type = 'database')`,
+  );
   return tx
     .select()
     .from(schema.page)
@@ -243,10 +254,15 @@ export interface UpdatePageMetaInput {
   title?: string;
   icon?: string | null;
   cover?: string | null;
-  type?: "doc" | "template";
+  /** "database" is never a valid target or source: a doc can't become a database or the reverse (it would orphan or lack a schema). */
+  type?: "doc" | "template" | "database";
 }
 
 export async function updatePageMeta(tx: Tx, pageId: string, patch: UpdatePageMetaInput) {
+  if (patch.type !== undefined) {
+    const [current] = await tx.select({ type: schema.page.type }).from(schema.page).where(eq(schema.page.id, pageId));
+    if (current && (current.type === "database") !== (patch.type === "database")) throw new UserFacingError("A page can't be converted to or from a database.");
+  }
   await tx.update(schema.page).set({ ...patch, updatedAt: new Date() }).where(eq(schema.page.id, pageId));
   if (patch.title !== undefined) {
     const [page] = await tx.select({ organizationId: schema.page.organizationId }).from(schema.page).where(eq(schema.page.id, pageId));
@@ -298,6 +314,12 @@ export async function movePage(
   target: { parentPageId: string | null; beforeId?: string; afterId?: string; space?: Partial<PageSpace> },
 ) {
   const page = await getPage(tx, pageId);
+  const currentParentIsDatabase = page.parentPageId ? await isDatabasePage(tx, page.parentPageId) : false;
+  if (target.parentPageId && target.parentPageId !== page.parentPageId && (await isDatabasePage(tx, target.parentPageId))) {
+    throw new UserFacingError(
+      currentParentIsDatabase ? "A row can't be moved into a different database." : "Use the database's New button to add rows.",
+    );
+  }
   if (target.parentPageId) {
     const descendants = await collectDescendantIds(tx, page.id);
     if (target.parentPageId === page.id || descendants.includes(target.parentPageId)) {
@@ -325,6 +347,11 @@ export async function movePage(
     .update(schema.page)
     .set({ parentPageId: target.parentPageId, rank, ...space, updatedAt: new Date() })
     .where(eq(schema.page.id, page.id));
+
+  // A row leaving its database loses its property values (they belong to that database's schema).
+  if (currentParentIsDatabase && target.parentPageId !== page.parentPageId) {
+    await tx.delete(schema.pagePropertyValue).where(eq(schema.pagePropertyValue.pageId, page.id));
+  }
 
   if (oldRoot && sameSpace(page, space)) {
     const grants = await tx.select().from(schema.pagePermission).where(eq(schema.pagePermission.pageId, oldRoot));
@@ -360,6 +387,11 @@ export async function movePage(
         .where(and(inArray(schema.shareLink.pageId, subtree), isNull(schema.shareLink.revokedAt)));
     }
   }
+}
+
+async function isDatabasePage(tx: Tx, pageId: string): Promise<boolean> {
+  const [row] = await tx.select({ type: schema.page.type }).from(schema.page).where(eq(schema.page.id, pageId));
+  return row?.type === "database";
 }
 
 /**
@@ -462,7 +494,8 @@ export async function restorePage(tx: Tx, pageId: string) {
  * Copies the page row and, if it already has synced content, the current
  * Yjs state — so "use this template" (or plain duplicate) carries content
  * over instead of handing back an empty doc. Does not copy comments,
- * permissions, favorites, or child pages.
+ * permissions, favorites, or child pages. A database copies its schema and
+ * views (not its rows; duplicatePageTree copies those).
  */
 export async function duplicatePage(
   tx: Tx,
@@ -477,6 +510,8 @@ export async function duplicatePage(
     sprintDocProjectId?: string | null;
     parentPageId?: string | null;
     titleSuffix?: string;
+    /** Leave a database's schema and views uncopied (duplicatePageTree copies them itself, to get the property id map). */
+    skipDatabaseSchema?: boolean;
   },
 ) {
   const source = await getPage(tx, pageId);
@@ -503,9 +538,11 @@ export async function duplicatePage(
     parentPageId,
     title: `${source.title}${opts.titleSuffix ?? ""}`,
     icon: source.icon ?? undefined,
-    type: "doc",
+    // A copy of a database stays a database (a template becomes a doc). Rows are not copied here: duplicatePageTree does that.
+    type: source.type === "database" ? "database" : "doc",
     actorUserId: opts.actorUserId,
   });
+  if (source.type === "database" && !opts.skipDatabaseSchema) await copyDatabaseSchema(tx, source.id, created.id, opts.actorUserId);
 
   const [state] = await tx.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, source.id));
   if (state) {

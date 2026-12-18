@@ -1,8 +1,9 @@
-import { and, asc, eq, isNull, schema } from "@kompast/db";
+import { and, asc, eq, inArray, isNull, schema } from "@kompast/db";
 import type { Tx } from "./types";
 import { id } from "./ids";
 import { duplicatePage, placeCopyAfterSource } from "./page";
 import { canCopyPage, requireCanCopyPage } from "./page-permission";
+import { copyDatabaseRowValues, copyDatabaseSchema } from "./database-copy";
 
 export interface DuplicatePageTreeResult {
   page: typeof schema.page.$inferSelect;
@@ -69,11 +70,14 @@ export async function duplicatePageTree(
     actorUserId: ctx.userId,
     parentPageId: opts.parentPageId,
     titleSuffix: opts.titleSuffix ?? "",
+    skipDatabaseSchema: true,
   });
   const root = await placeCopyAfterSource(tx, created, pageId);
   await copyRestrictions(tx, pageId, root);
   let copiedCount = 1;
   let skippedCount = 0;
+  // source page id -> copy id, for every copied page, so a database's rows can be matched with their copies.
+  const copies = new Map<string, string>([[pageId, root.id]]);
 
   const countSubtree = (sourceId: string): number => 1 + (childrenOf.get(sourceId) ?? []).reduce((n, c) => n + countSubtree(c), 0);
   const copyChildren = async (sourceId: string, copyId: string) => {
@@ -82,13 +86,26 @@ export async function duplicatePageTree(
         skippedCount += countSubtree(childId);
         continue;
       }
-      const copy = await duplicatePage(tx, childId, { actorUserId: ctx.userId, parentPageId: copyId, titleSuffix: "" });
+      const copy = await duplicatePage(tx, childId, { actorUserId: ctx.userId, parentPageId: copyId, titleSuffix: "", skipDatabaseSchema: true });
+      copies.set(childId, copy.id);
       await copyRestrictions(tx, childId, copy);
       copiedCount++;
       await copyChildren(childId, copy.id);
     }
   };
   await copyChildren(pageId, root.id);
+
+  // Databases: schema and views for every copied database page, then the values of the rows that were copied.
+  const sources = [...copies.keys()];
+  const databases = await tx
+    .select({ id: schema.page.id })
+    .from(schema.page)
+    .where(and(inArray(schema.page.id, sources), eq(schema.page.type, "database")));
+  for (const db of databases) {
+    const propertyMap = await copyDatabaseSchema(tx, db.id, copies.get(db.id)!, ctx.userId);
+    const rowMap = new Map<string, string>((childrenOf.get(db.id) ?? []).flatMap((rowId) => (copies.has(rowId) ? [[rowId, copies.get(rowId)!] as [string, string]] : [])));
+    await copyDatabaseRowValues(tx, propertyMap, rowMap, root.organizationId);
+  }
 
   return { page: root, copiedCount, skippedCount };
 }

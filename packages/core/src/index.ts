@@ -33,6 +33,41 @@ export * from "./saved-view";
 export * from "./search";
 export * from "./page";
 export * from "./page-duplicate";
+export * from "./database";
+export * from "./database-query";
+export * from "./database-copy";
+export * from "./database-convert";
+export * from "./database-names";
+export {
+  DEFAULT_DATABASE_VIEW_CONFIG,
+  MAX_FILTER_DEPTH,
+  PROPERTY_TYPES,
+  RELATIVE_DATES,
+  SELECT_OPTION_COLORS,
+  SELECT_OPTION_COLOR_CSS,
+  VIRTUAL_PROPERTY_IDS,
+  addDays,
+  isConfigEqual,
+  isIsoDate,
+  normalizeDatabaseViewConfig,
+  operatorTakesValue,
+  operatorsFor,
+  propertyTypeOf,
+  remapConfigPropertyIds,
+  resolveDateFilterValue,
+  type ConfigProperty,
+  type DatabaseViewConfig,
+  type DateFilterValue,
+  type FilterCondition as DatabaseFilterCondition,
+  type FilterGroup as DatabaseFilterGroup,
+  type FilterOperator as DatabaseFilterOperator,
+  type FilterValue as DatabaseFilterValue,
+  type PropertyType,
+  type RelativeDate,
+  type SelectOptionColor,
+  type SortRule as DatabaseSortRule,
+  type VirtualPropertyId,
+} from "./database-view-config";
 export * from "./page-version";
 export * from "./idempotency";
 export * from "./page-permission";

@@ -64,5 +64,6 @@ export const getSharedPageContentFn = createServerFn({ method: "POST" })
       html = sanitizeShareHtml(await editor.blocksToFullHTML(redactEmbedsForGuests(blocks) as any));
     }
 
-    return { ok: true as const, title: content.page.title, icon: content.page.icon, html };
+    // A database page shares only its description; its views and a row page's properties never leave the workspace.
+    return { ok: true as const, title: content.page.title, icon: content.page.icon, html, isDatabase: content.page.type === "database" };
   });

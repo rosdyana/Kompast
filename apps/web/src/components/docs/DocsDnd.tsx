@@ -229,7 +229,7 @@ export function DocsDndProvider({ pages, onChanged, children }: { pages: DocsTre
           createPortal(
             <DragOverlay dropAnimation={null} modifiers={OVERLAY_MODIFIERS}>
               <div className="pointer-events-none flex h-7 w-fit max-w-[220px] cursor-grabbing items-center gap-1.5 rounded-[6px] border border-border bg-surface px-2 text-[13px] text-text shadow-md">
-                <PageIcon icon={dragged.icon} size={15} />
+                <PageIcon icon={dragged.icon} size={15} type={dragged.type} />
                 <span className="truncate">{dragged.title || t("untitled")}</span>
               </div>
             </DragOverlay>,
