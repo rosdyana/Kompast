@@ -1,5 +1,84 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-18",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Databases: create a database like in Notion, with typed columns (text, number, select, date, person, checkbox, link and more), table and board views, filters with AND/OR groups, and multi-level sorting.",
+          "id": "Database: buat database seperti di Notion, dengan kolom bertipe (teks, angka, pilihan, tanggal, orang, checkbox, tautan, dan lainnya), tampilan tabel dan board, filter dengan grup DAN/ATAU, serta pengurutan bertingkat.",
+          "zh-Hant": "資料庫：可像在 Notion 中一樣建立資料庫，支援多種欄位類型（文字、數字、選項、日期、人員、核取方塊、連結等）、表格與看板檢視、含「且／或」群組的篩選，以及多層排序。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Filter and sort changes to a database view apply only to you until someone with edit access saves them for everyone.",
+          "id": "Perubahan filter dan urutan pada tampilan database hanya berlaku untuk Anda sampai orang yang punya akses edit menyimpannya untuk semua orang.",
+          "zh-Hant": "對資料庫檢視所做的篩選與排序變更只會套用在你自己身上，直到有編輯權限的人將其儲存給所有人。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Embed a database view in any doc, create an inline database, or turn an existing table into a database from the table's block menu.",
+          "id": "Sematkan tampilan database di dokumen mana pun, buat database inline, atau ubah tabel yang sudah ada menjadi database lewat menu blok tabel.",
+          "zh-Hant": "可在任何文件中嵌入資料庫檢視、建立內嵌資料庫，或從表格的區塊選單將現有表格轉換成資料庫。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "The Sprint Review table on the sprint hub can be shown full screen, for sprint meetings.",
+          "id": "Tabel Sprint Review di halaman sprint kini bisa ditampilkan layar penuh, untuk rapat sprint.",
+          "zh-Hant": "衝刺中心的 Sprint Review 表格現在可以全螢幕顯示，方便衝刺會議使用。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "Admins can set the maximum file size for uploads and imports in Settings. Large Notion attachments now import without running out of memory.",
+          "id": "Admin dapat mengatur ukuran file maksimum untuk unggahan dan impor di Pengaturan. Lampiran Notion yang besar kini bisa diimpor tanpa kehabisan memori.",
+          "zh-Hant": "管理員可以在設定中調整上傳與匯入的檔案大小上限。大型 Notion 附件現在也能順利匯入，不會耗盡記憶體。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "The API tokens page has a step-by-step guide for connecting Kompast's MCP server to Claude Code, Claude Desktop, Codex and other tools, with prompts you can copy.",
+          "id": "Halaman token API kini punya panduan langkah demi langkah untuk menghubungkan server MCP Kompast ke Claude Code, Claude Desktop, Codex, dan tool lain, lengkap dengan prompt yang bisa disalin.",
+          "zh-Hant": "API 權杖頁面新增逐步指南，說明如何將 Kompast 的 MCP 伺服器連接到 Claude Code、Claude Desktop、Codex 等工具，並附有可複製的提示詞。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Editing issues and docs feels instant: changes show right away instead of waiting for the server, and a duplicated doc appears right below the original.",
+          "id": "Mengedit issue dan dokumen terasa instan: perubahan langsung tampil tanpa menunggu server, dan dokumen hasil duplikat muncul tepat di bawah aslinya.",
+          "zh-Hant": "編輯議題與文件現在幾乎即時：變更會立即顯示，不必等待伺服器回應；複製的文件也會直接出現在原文件下方。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Dropping a card on the board no longer sometimes jumps back or lands in the wrong place.",
+          "id": "Menaruh kartu di board tidak lagi kadang melompat kembali atau mendarat di tempat yang salah.",
+          "zh-Hant": "在看板上放下卡片時，不會再偶爾彈回原處或落在錯誤的位置。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "The MCP server at /mcp works again for AI tools connecting with an API token.",
+          "id": "Server MCP di /mcp kembali berfungsi untuk tool AI yang terhubung dengan token API.",
+          "zh-Hant": "/mcp 上的 MCP 伺服器已恢復正常，AI 工具可再次透過 API 權杖連線。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-17",
     "items": [
