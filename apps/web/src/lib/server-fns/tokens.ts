@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import * as z from "zod";
+import { loadEnv } from "@kompast/env";
 import { getAuth } from "../auth";
 import { requireAuthContext } from "../session";
 
@@ -74,3 +75,9 @@ export const revokeTokenFn = createServerFn({ method: "POST" })
     await auth.api.deleteApiKey({ body: { keyId }, headers: request.headers });
     return { ok: true } as const;
   });
+
+/** The MCP endpoint users paste into their AI tool, built server-side from APP_URL (never from window). */
+export const getMcpUrlFn = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAuthContext();
+  return `${loadEnv().APP_URL.replace(/\/+$/, "")}/mcp`;
+});

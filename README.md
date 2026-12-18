@@ -305,6 +305,8 @@ claude mcp add --transport http kompast https://<your-domain>/mcp \
   --header "Authorization: Bearer kmp_…"
 ```
 
+`/tokens` has copy-ready setup for Claude Code, Claude Desktop, Codex and Grok, plus starter prompts. Cloud-side clients (claude.ai and Claude Desktop Connectors, the xAI API) call Kompast from the vendor's servers, so Kompast must be reachable from the public internet for them.
+
 MCP tools cover:
 - Issues, including checklists, worklogs, links, watching and archive.
 - Sprints and their reports.

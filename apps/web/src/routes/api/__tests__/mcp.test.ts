@@ -4,6 +4,7 @@ import { createProject, createSprint, withAuthorizedTenant } from "@kompast/core
 import { id } from "@kompast/core/ids";
 import { getAuth } from "../../../lib/auth";
 import { Route as McpRoute } from "../mcp";
+import { Route as CanonicalMcpRoute } from "../../mcp";
 
 type Handler = (opts: { request: Request; params: Record<string, string> }) => Promise<Response>;
 const mcpHandlers = McpRoute.options.server!.handlers as { POST: Handler; GET: Handler; DELETE: Handler };
@@ -84,6 +85,29 @@ describe("/api/mcp", () => {
   it("rejects an unauthenticated request", async () => {
     const res = await mcpHandlers.POST({ request: rpcReq(undefined, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "whoami", arguments: {} } }), params: {} });
     expect(res.status).toBe(401);
+  });
+
+  it.each([
+    ["/mcp", CanonicalMcpRoute],
+    ["/api/mcp", McpRoute],
+  ] as const)("serves %s: 401 without a token, initialize and tools/list with one, 405 on GET", async (path, route) => {
+    const h = route.options.server!.handlers as { POST: Handler; GET: Handler };
+    const post = (tok: string | undefined, body: unknown) => {
+      const headers = new Headers({ "content-type": "application/json", accept: "application/json, text/event-stream" });
+      if (tok) headers.set("authorization", `Bearer ${tok}`);
+      return h.POST({ request: new Request(`http://x${path}`, { method: "POST", headers, body: JSON.stringify(body) }), params: {} });
+    };
+    expect((await post(undefined, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(401);
+    const init = await post(token, {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "1" } },
+    });
+    expect(init.status).toBe(200);
+    expect((await init.json()).result.serverInfo).toBeTruthy();
+    const list = await post(token, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+    expect(list.status).toBe(200);
+    expect((await list.json()).result.tools.length).toBeGreaterThan(0);
+    expect((await h.GET({ request: new Request(`http://x${path}`), params: {} })).status).toBe(405);
   });
 
   it("405s GET and DELETE — this endpoint is POST-only stateless", async () => {
