@@ -74,6 +74,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
   - A completeness check compares both sides before you finish.
 - **JIRA importer** from the live API or an exported JSON file. It's idempotent and has a dry-run mode.
 - **Notion importer**, two ways in. **Connect to Notion** (recommended): paste an internal integration token, pick the pages shared with it, choose where each one goes (Workspace if you're a workspace admin, Private, or a team you're an admin of), and Kompast copies them in the background, with progress and a report. Or **upload the export .zip** (HTML or Markdown & CSV). Both rebuild the page tree with formatting, tables, images and links between pages.
+  - Files copied in by Connect to Notion are streamed to storage, not held in memory. The per-file size limit is set by a deployment admin in **Settings → Files** (default 500 MB, up to 2 GB) and also applies to issue attachments. A file over it is skipped and listed in the import report. A reverse proxy in front of Kompast may cap request bodies lower, which limits browser uploads with the local storage driver (see `infra/Caddyfile.example`).
 
 ### And more
 - Per-user, per-event notification preferences (in-app and email).

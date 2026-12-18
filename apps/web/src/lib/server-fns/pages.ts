@@ -62,6 +62,7 @@ import {
 import { requireAuthContext } from "../session";
 import { requestPageAssetUpload } from "@kompast/storage/page-assets";
 
+const PAGE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const PAGE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 
 /**
@@ -74,14 +75,14 @@ export const requestPageImageUploadFn = createServerFn({ method: "POST" })
     z.object({
       pageId: z.string(),
       contentType: z.enum(PAGE_IMAGE_TYPES),
-      sizeBytes: z.number().int().positive().max(20 * 1024 * 1024),
+      sizeBytes: z.number().int().positive().max(PAGE_IMAGE_MAX_BYTES),
       purpose: z.enum(["content", "comment"]),
     }),
   )
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
     await withAuthorizedTenant(ctx, (tx) => requirePageAccess(tx, data.pageId, ctx, data.purpose === "content" ? "edit" : "comment"));
-    return requestPageAssetUpload(data.pageId, data.contentType);
+    return requestPageAssetUpload(data.pageId, data.contentType, PAGE_IMAGE_MAX_BYTES);
   });
 
 export const listPageTreeFn = createServerFn({ method: "GET" }).handler(async () => {

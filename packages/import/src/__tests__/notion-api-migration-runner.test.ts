@@ -223,8 +223,17 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
         captured.push(blocks);
         return blocksToYDocState(blocks);
       },
-      putPageAsset: async (pageId, name, data) => {
-        assets.push({ pageId, name, bytes: data.byteLength });
+      // Reads the body the way the storage driver does, chunk by chunk, so the test sees what would be stored.
+      putPageAssetStream: async (pageId, name, body, opts) => {
+        let bytes = 0;
+        const reader = body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.byteLength;
+          if (bytes > opts.maxBytes) throw Object.assign(new Error("over the limit"), { name: "FileTooLargeError", limitBytes: opts.maxBytes, sizeBytes: null });
+        }
+        assets.push({ pageId, name, bytes });
         return `/api/page-assets/${pageId}/${encodeURIComponent(name)}`;
       },
       ...overrides,
@@ -356,6 +365,49 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
     // The sub-page is a mention at its place in the body; its own content stays on its own page.
     expect(handbookBlocks).toContain(`"pageId":"${pages.get("Under a toggle")!.id}"`);
     expect(handbookBlocks).not.toContain("Nested body");
+  });
+
+  const MB = 1024 * 1024;
+  const BIG_URL = "https://files.example.test/video.mp4";
+  const BIG_BLOCK = "10000000-0000-4000-8000-0000000000a1";
+
+  /** The fixture plus a file block in Handbook that points at BIG_URL. */
+  function fixtureWithVideo(): FakeNotionData {
+    const data = notionFixture();
+    data.children![R] = [...data.children![R]!, blk("file", BIG_BLOCK, { type: "file", name: "video.mp4", file: { url: BIG_URL }, caption: [] })];
+    return data;
+  }
+
+  /** The fake, with BIG_URL answering a Content-Length of `declared` bytes and a tiny body. */
+  function withDeclaredSize(fake: ReturnType<typeof fakeNotion>, declared: number) {
+    const inner = fake.fetch;
+    return { ...fake, fetch: (async (input, init) => (String(input) === BIG_URL ? new Response("x", { headers: { "content-length": String(declared) } }) : inner(input, init))) as typeof fetch };
+  }
+
+  it("skips a file over the admin's limit with a message naming its size, the limit and Settings, and imports the rest", async () => {
+    const fake = withDeclaredSize(fakeNotion(fixtureWithVideo(), { token: TOKEN, failures: { [`GET /v1/blocks/${BROKEN}/children`]: { status: 500, remaining: Infinity } } }), 150 * MB);
+    const migrationId = await connect();
+    const { importRunId } = await runMigration(migrationId, deps(fake, { getMaxFileBytes: async () => 100 * MB }));
+
+    expect((await current(migrationId)).state).toBe("done");
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    const errors = run!.errors as { page: string; error: string }[];
+    expect(errors).toContainEqual({ page: "Handbook", error: "File not imported: video.mp4 (150 MB, over the 100 MB limit; an admin can raise it in Settings)" });
+    // The image still came across; the video wasn't stored.
+    expect(assets.map((a) => a.name)).toEqual(["pic.png"]);
+  });
+
+  it("copies a file that fits the limit by streaming it", async () => {
+    const data = fixtureWithVideo();
+    data.files![BIG_URL] = new Uint8Array(2048).fill(3);
+    const fake = fakeNotion(data, { token: TOKEN, failures: { [`GET /v1/blocks/${BROKEN}/children`]: { status: 500, remaining: Infinity } } });
+    const migrationId = await connect();
+    await runMigration(migrationId, deps(fake, { getMaxFileBytes: async () => 100 * MB }));
+
+    expect(assets.map((a) => [a.name, a.bytes])).toEqual([
+      ["pic.png", IMG_BYTES.byteLength],
+      ["video.mp4", 2048],
+    ]);
   });
 
   it("keeps the team root out of view for a member who isn't on the team", async () => {

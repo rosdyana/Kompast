@@ -1072,9 +1072,10 @@ ${DOMAIN} {
 
   reverse_proxy 127.0.0.1:$1
 
-  # Upper bound on request bodies, above the largest app-side upload (200 MB, Notion import).
+  # Upper bound on request bodies. It caps browser uploads with the local storage driver,
+  # so keep it at or above the per-file limit admins can set in Settings (2 GB at most).
   request_body {
-    max_size 250MB
+    max_size 2GB
   }
 
   encode zstd gzip

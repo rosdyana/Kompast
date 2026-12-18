@@ -166,4 +166,107 @@ describe("Notion API client", () => {
     await expect(client.me()).rejects.toMatchObject({ status: 404 });
     expect(calls).toBe(1);
   });
+
+  describe("downloadStream", () => {
+    const url = "https://files.example.com/big.bin";
+
+    async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+      const parts: Uint8Array[] = [];
+      const reader = body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+      }
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+      let at = 0;
+      for (const p of parts) {
+        out.set(p, at);
+        at += p.byteLength;
+      }
+      return out;
+    }
+
+    function streaming(chunks: Uint8Array[], headers: Record<string, string> = {}, stallAfter?: number): typeof fetch {
+      return async () => {
+        let i = 0;
+        const body = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (stallAfter !== undefined && i >= stallAfter) return new Promise(() => {});
+            if (i < chunks.length) controller.enqueue(chunks[i++]!);
+            else controller.close();
+          },
+        });
+        return new Response(body, { status: 200, headers });
+      };
+    }
+
+    const client = (fetchFn: typeof fetch, extra: Partial<Parameters<typeof createNotionClient>[0]> = {}) =>
+      createNotionClient({ token: "t", fetch: fetchFn, sleep: async () => {}, minIntervalMs: 0, ...extra });
+
+    it("streams the bytes with the declared size, without the auth header", async () => {
+      const fake = fakeNotion({ files: { [url]: new Uint8Array([1, 2, 3, 4, 5]) } });
+      const seen: unknown[] = [];
+      const wrapped: typeof fetch = async (input, init) => {
+        seen.push(init?.headers);
+        return fake.fetch(input, init);
+      };
+      const { body, declaredBytes } = await client(wrapped).downloadStream(url);
+      expect(declaredBytes).toBe(5);
+      expect(Array.from(await readAll(body))).toEqual([1, 2, 3, 4, 5]);
+      expect(seen[0]).toBeUndefined();
+    });
+
+    it("rejects at once, with the size, when Content-Length is over the limit", async () => {
+      const fake = fakeNotion({ files: { [url]: new Uint8Array(10) } });
+      const err = await client(fake.fetch).downloadStream(url, 4).catch((e) => e);
+      expect(err).toMatchObject({ name: "FileTooLargeError", limitBytes: 4, sizeBytes: 10 });
+    });
+
+    it("errors the stream when more than the limit arrives without a Content-Length", async () => {
+      const { body, declaredBytes } = await client(streaming([new Uint8Array(3), new Uint8Array(3)])).downloadStream(url, 4);
+      expect(declaredBytes).toBeNull();
+      await expect(readAll(body)).rejects.toMatchObject({ name: "FileTooLargeError", limitBytes: 4 });
+    });
+
+    it("errors the stream when no bytes arrive for the idle timeout, but not while bytes keep coming", async () => {
+      const { body } = await client(streaming([new Uint8Array([1])], {}, 1), { downloadIdleTimeoutMs: 30 }).downloadStream(url);
+      await expect(readAll(body)).rejects.toMatchObject({ name: "TimeoutError" });
+    });
+
+    it("retries a dropped connection before the response starts, but not once it has", async () => {
+      let calls = 0;
+      const flaky: typeof fetch = async (input, init) => {
+        if (calls++ === 0) throw new TypeError("terminated");
+        return streaming([new Uint8Array([9, 9])])(input, init);
+      };
+      const { body } = await client(flaky).downloadStream(url);
+      expect(Array.from(await readAll(body))).toEqual([9, 9]);
+      expect(calls).toBe(2);
+
+      let midCalls = 0;
+      const dropsMidway: typeof fetch = async () => {
+        midCalls++;
+        let sent = false;
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              if (!sent) {
+                sent = true;
+                controller.enqueue(new Uint8Array([1]));
+              } else controller.error(new TypeError("terminated"));
+            },
+          }),
+        );
+      };
+      const { body: broken } = await client(dropsMidway).downloadStream(url);
+      await expect(readAll(broken)).rejects.toThrow("terminated");
+      expect(midCalls).toBe(1);
+    });
+
+    it("turns a non-2xx answer into a NotionApiError", async () => {
+      const gone: typeof fetch = async () => new Response("expired", { status: 403 });
+      await expect(client(gone).downloadStream(url)).rejects.toMatchObject({ status: 403, code: "download_403" });
+    });
+  });
 });

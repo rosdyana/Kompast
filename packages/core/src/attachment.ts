@@ -1,7 +1,9 @@
 import { and, asc, eq, schema, sql } from "@kompast/db";
-import { getStorageDriver } from "@kompast/storage";
+import { formatFileSize, getStorageDriver } from "@kompast/storage";
 import type { Tx } from "./types";
 import { id } from "./ids";
+import { getMaxUploadBytes } from "./settings";
+import { UserFacingError } from "./errors";
 
 function sanitizeFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120);
@@ -32,10 +34,15 @@ export interface RequestAttachmentUploadInput {
  * concern, not a P1 one.
  */
 export async function requestAttachmentUpload(tx: Tx, input: RequestAttachmentUploadInput) {
+  // The admin-set per-file limit (Settings), checked here so every caller gets it.
+  const maxBytes = await getMaxUploadBytes(tx);
+  if (input.sizeBytes > maxBytes) {
+    throw new UserFacingError(`That file is ${formatFileSize(input.sizeBytes)}, over the ${formatFileSize(maxBytes)} limit. An admin can raise it in Settings.`);
+  }
   const attachmentId = id("attach");
   const key = attachmentStorageKey(input.issueId, attachmentId, input.fileName);
   const driver = getStorageDriver();
-  const { uploadUrl, headers } = await driver.getUploadUrl(key, { contentType: input.contentType });
+  const { uploadUrl, headers } = await driver.getUploadUrl(key, { contentType: input.contentType, maxBytes });
 
   await tx.insert(schema.issueAttachment).values({
     id: attachmentId,

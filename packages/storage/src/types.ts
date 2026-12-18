@@ -14,7 +14,7 @@ export interface StorageDriver {
    * the browser PUTs straight to GCS (or to apps/web's local-disk emulation
    * route in dev), keeping the Node process out of the upload path.
    */
-  getUploadUrl(key: string, opts: { contentType: string }): Promise<UploadUrlResult>;
+  getUploadUrl(key: string, opts: { contentType: string; maxBytes: number }): Promise<UploadUrlResult>;
   /** Short-lived download URL, issued only after the caller has already checked the requester can see this attachment. */
   getDownloadUrl(key: string): Promise<string>;
   delete(key: string): Promise<void>;
@@ -28,4 +28,16 @@ export interface StorageDriver {
    * different, legitimately server-initiated case.
    */
   putObject(key: string, data: Buffer, opts: { contentType: string }): Promise<void>;
+  /**
+   * Like putObject, but streams: the body is never held in memory, which
+   * matters for the worker's 1 GB container when a Notion file is hundreds
+   * of MB. Counts bytes as they pass and throws FileTooLargeError (leaving
+   * no object behind) the moment they exceed `maxBytes`. Any other failure
+   * also leaves no object behind.
+   */
+  putObjectStream(
+    key: string,
+    body: ReadableStream<Uint8Array> | NodeJS.ReadableStream,
+    opts: { contentType: string; maxBytes: number },
+  ): Promise<{ bytes: number }>;
 }

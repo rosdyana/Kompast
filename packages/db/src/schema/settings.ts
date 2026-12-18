@@ -1,4 +1,4 @@
-import { pgTable, text, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, boolean, timestamp, bigint } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 
 /**
@@ -60,6 +60,9 @@ export const systemSettings = pgTable("system_settings", {
   embeddingAzureDeployment: text("embedding_azure_deployment"),
   embeddingOpenAiCompatibleBaseUrl: text("embedding_openai_compatible_base_url"),
   embeddingFeaturesEnabled: boolean("embedding_features_enabled").notNull().default(false),
+
+  /** Per-file upload limit in bytes (issue attachments, imported Notion files). Null = the default (500 MB); see packages/core's getMaxUploadBytes. */
+  maxUploadBytes: bigint("max_upload_bytes", { mode: "number" }),
 
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   updatedBy: text("updated_by").references(() => user.id),

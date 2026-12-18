@@ -125,6 +125,17 @@ describe("attachments", () => {
     expect(attachments[0]!.downloadUrl).toContain("/api/storage/download/");
   });
 
+  it("refuses a file over the per-file limit with a plain message and creates no row", async () => {
+    const issueId = await seedIssue();
+    // 3 GB is over the hard cap, so over any limit an admin can set (this file never edits system_settings).
+    const err = await withAuthorizedTenant({ userId, organizationId: orgId }, (tx) =>
+      requestAttachmentUpload(tx, { issueId, uploaderId: userId, fileName: "huge.mov", contentType: "video/quicktime", sizeBytes: 3 * 1024 * 1024 * 1024 }),
+    ).catch((e) => e);
+    expect(err).toMatchObject({ name: "UserFacingError" });
+    expect(err.message).toMatch(/^That file is 3 GB, over the \d+ MB limit\. An admin can raise it in Settings\.$/);
+    expect(await admin.select().from(schema.issueAttachment).where(eq(schema.issueAttachment.issueId, issueId))).toHaveLength(0);
+  });
+
   it("deleteAttachment removes both the DB row and the real file from disk", async () => {
     const issueId = await seedIssue();
     const { attachmentId } = await withAuthorizedTenant({ userId, organizationId: orgId }, (tx) =>
