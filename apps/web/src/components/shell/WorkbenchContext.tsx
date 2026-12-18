@@ -36,6 +36,8 @@ export interface Workbench {
   openCreateIssue: (defaults?: CreateIssueDefaults) => void;
   openShortcuts: () => void;
   createPage: (opts?: { parentPageId?: string | null; projectId?: string | null; teamId?: string | null; private?: boolean }) => Promise<void>;
+  /** Creates a database (same space options as createPage) and opens it. */
+  createDatabase: (opts?: { parentPageId?: string | null; projectId?: string | null; teamId?: string | null; private?: boolean }) => Promise<void>;
   openNotionImport: (target: "workspace" | "private" | { team: string }) => void;
   chrome: PageChrome | null;
   setChrome: (chrome: PageChrome | null) => void;
@@ -46,6 +48,7 @@ export const WorkbenchContext = createContext<Workbench>({
   openCreateIssue: () => {},
   openShortcuts: () => {},
   createPage: async () => {},
+  createDatabase: async () => {},
   openNotionImport: () => {},
   chrome: null,
   setChrome: () => {},

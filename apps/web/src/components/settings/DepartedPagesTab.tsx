@@ -56,7 +56,7 @@ export function DepartedPagesTab() {
         <ul className="flex flex-col divide-y divide-border rounded-[8px] border border-border">
           {trees.map((tree) => (
             <li key={tree.rootId} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-              <PageIcon icon={tree.icon} size={18} />
+              <PageIcon icon={tree.icon} size={18} type={tree.type} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium text-text">{tree.title || t("departedPages.untitled")}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-text-3">

@@ -78,6 +78,16 @@
 .kp-embed a:hover {
   text-decoration: none;
 }
+/* Inside a doc the prose link rule (.kp-doc a:not([data-kp-mention]), specificity 0,2,1) outranks the two rules
+   above, so a database embed's titles came out as underlined links. Match its specificity and win by order; the
+   hover underline stays for the links that ask for it (hover:underline), like the standalone page. */
+.kp-doc .kp-embed a:not([data-kp-mention]) {
+  color: inherit;
+  text-decoration: none;
+}
+.kp-doc .kp-embed a.hover\:underline:not([data-kp-mention]):hover {
+  text-decoration: underline;
+}
 .kp-embed table {
   margin: 0;
 }

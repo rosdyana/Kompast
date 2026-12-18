@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, LayoutTemplate, Plus } from "lucide-react";
+import { FileText, LayoutTemplate, Plus, Table2 } from "lucide-react";
 import { Button } from "@kompast/ui/Button";
 import { PageContainer } from "@kompast/ui/PageContainer";
 import { PageHeader } from "@kompast/ui/PageHeader";
@@ -28,7 +28,7 @@ function DocsIndexPage() {
   const intlLocale = INTL_LOCALE[i18n.language as SupportedLocale] ?? "en-US";
   const data = Route.useLoaderData();
   const navigate = useNavigate();
-  const { createPage } = useWorkbench();
+  const { createPage, createDatabase } = useWorkbench();
   const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
 
   usePageChrome({ crumbs: [{ label: t("index.title"), icon: <FileText size={15} strokeWidth={1.75} className="text-text-3" /> }] }, [i18n.language]);
@@ -66,10 +66,16 @@ function DocsIndexPage() {
         title={t("index.title")}
         subtitle={t("index.subtitle")}
         actions={
-          <Button variant="primary" onClick={() => createPage()}>
-            <Plus size={15} strokeWidth={2.25} />
-            {t("index.newPageButton")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => createDatabase()}>
+              <Table2 size={15} strokeWidth={1.75} />
+              {t("index.newDatabaseButton")}
+            </Button>
+            <Button variant="primary" onClick={() => createPage()}>
+              <Plus size={15} strokeWidth={2.25} />
+              {t("index.newPageButton")}
+            </Button>
+          </div>
         }
       />
 
@@ -145,7 +151,7 @@ function DocsIndexPage() {
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border bg-surface px-4 py-2.5 last:border-b-0 hover:bg-surface-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)_minmax(0,160px)_140px]"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <PageIcon icon={page.icon} size={17} />
+                    <PageIcon icon={page.icon} size={17} type={page.type} />
                     <span className="truncate text-[14.5px] text-text">{page.title || <span className="text-text-3">{t("untitled")}</span>}</span>
                   </span>
                   <span className="hidden truncate text-[13px] text-text-3 sm:block">{locationOf(page.parentPageId)}</span>

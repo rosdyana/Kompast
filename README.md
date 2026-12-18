@@ -37,6 +37,7 @@ Most teams split their work across a docs tool and an issue tracker, then spend 
 - Team docs: any team member can write one; members can trash or delete only their own, team admins any.
 - Every sidebar doc row has a **⋯** menu: rename (inline), add a page inside, **Move to…** (a searchable picker of spaces and other docs, so a page can become a sub-page), duplicate (sub-pages included), copy link, favorite, and move to trash with undo. Restoring a trashed page brings back the sub-pages trashed with it. Rows also drag and drop: drop on the middle of a row to nest, on its top or bottom edge to reorder, or on a section header to move to that space's top level (a drop that changes space asks for confirmation).
 - The sidebar updates live: pages, projects and teams others create, rename, move or trash show up without a refresh.
+- **Databases** (like Notion's): a database is a page whose rows are pages. Columns can be text, number, select, multi-select, date, person, checkbox or URL. Each database has several views (table or board), each with its own filters (AND/OR groups, one level deep), multi-level sort, visible columns and widths. Changing a view's filter or sort applies only to you until someone with edit access chooses **Save for everyone**. A database can be embedded in any doc as a linked view, and a table in a doc can be turned into a database from its block menu.
 
 ### Boards & sprints
 - Backlog with sprint containers, drag-and-drop planning, inline quick-create and start/complete with carry-over. The backlog lists only open issues: an issue in a done status drops out of it, and stays on the board and table views. Lists can be sorted by key, title or status (remembered per project in the browser); drag reordering within the backlog needs Manual order.
@@ -311,6 +312,7 @@ MCP tools cover:
 - Issues, including checklists, worklogs, links, watching and archive.
 - Sprints and their reports.
 - Docs: read as Markdown, search, move, duplicate, versions, comments and access.
+- Databases: `get_database`, `query_database` (AND/OR filters and sorts by property name), `create_database`, `add_database_property`, `create_database_row`, `update_database_row`; REST: `GET /api/v1/databases/{id}`, `POST …/query`, `POST …/rows`, `PATCH …/rows/{pageId}`.
 - Automation workflows and notifications.
 
 ## Architecture

@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./collab-token": "./src/collab-token.ts",
+    "./database-view-config": "./src/database-view-config.ts",
     "./ids": "./src/ids.ts",
     "./rag-queue": "./src/rag-queue.ts",
     "./rank": "./src/rank.ts",

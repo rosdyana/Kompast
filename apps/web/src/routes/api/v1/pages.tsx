@@ -54,7 +54,9 @@ export const Route = createFileRoute("/api/v1/pages")({
                     .from(schema.page)
                     .where(and(eq(schema.page.organizationId, ctx.organizationId), isNull(schema.page.archivedAt), eq(schema.page.projectId, projectId!)))
                 : await listPageTree(tx, ctx.organizationId, null);
-            const visible = await filterAccessiblePages(tx, pages, ctx);
+            // Database rows are queried through /databases/{id}/query, not listed (listPageTree already leaves them out).
+            const databaseIds = new Set(pages.filter((p) => p.type === "database").map((p) => p.id));
+            const visible = await filterAccessiblePages(tx, pages.filter((p) => !p.parentPageId || !databaseIds.has(p.parentPageId)), ctx);
             return jsonResponse({ data: visible.map(serializePage) });
           });
         }),

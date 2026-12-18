@@ -26,6 +26,12 @@ describe("resolveTreeDrop", () => {
     expect(resolveTreeDrop(pages, "a", row("a1", "before"))).toBeNull();
   });
 
+  it("never offers dropping a page inside a database, but still allows reordering next to it", () => {
+    const withDb = [page("a"), page("db", null, { type: "database" }), page("c")];
+    expect(resolveTreeDrop(withDb, "a", row("db", "inside"))).toBeNull();
+    expect(resolveTreeDrop(withDb, "c", row("db", "before"))).toEqual({ parentPageId: null, beforeId: "db", crossesSpace: false });
+  });
+
   it("nests inside a row, no-op when it is already the parent", () => {
     expect(resolveTreeDrop(pages, "b", row("c", "inside"))).toEqual({ parentPageId: "c", crossesSpace: false });
     expect(resolveTreeDrop(pages, "a1", row("a", "inside"))).toBeNull();

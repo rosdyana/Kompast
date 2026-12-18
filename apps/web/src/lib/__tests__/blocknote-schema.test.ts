@@ -49,6 +49,34 @@ describe("kompastView block schema", () => {
     expect(html).not.toContain("view_456");
   });
 
+  it("databaseView round-trips through Yjs and redactEmbedsForGuests keeps its ids out of guest HTML", async () => {
+    const editor = createServerEditor();
+    const blocks = [{ type: "databaseView", props: { databasePageId: "page_db_123", viewId: "dbview_456" } }];
+    const ydoc = editor.blocksToYDoc(blocks as any, "document-store");
+    const decoded = editor.yDocToBlocks(ydoc, "document-store");
+    expect(decoded[0]?.type).toBe("databaseView");
+    expect((decoded[0] as any).props.databasePageId).toBe("page_db_123");
+    const html = await editor.blocksToFullHTML(redactEmbedsForGuests(decoded) as any);
+    expect(html).toContain("Database view");
+    expect(html).not.toContain("page_db_123");
+    expect(html).not.toContain("dbview_456");
+  });
+
+  it("databaseView renders a placeholder line in markdown (MCP/REST get_page) without dropping neighbours", async () => {
+    const editor = createServerEditor();
+    const blocks = [
+      { type: "paragraph", content: [{ type: "text", text: "before", styles: {} }] },
+      { type: "databaseView", props: { databasePageId: "page_db_123", viewId: "dbview_456" } },
+      { type: "paragraph", content: [{ type: "text", text: "after", styles: {} }] },
+    ];
+    const ydoc = editor.blocksToYDoc(blocks as any, "document-store");
+    const decoded = editor.yDocToBlocks(ydoc, "document-store");
+    const md = await editor.blocksToMarkdownLossy(decoded as any);
+    expect(md).toContain("before");
+    expect(md).toContain("after");
+    expect(md).toContain("Database view");
+  });
+
   it("redactEmbedsForGuests also strips kompastView blocks nested inside a container block's children", async () => {
     const nested = [
       {

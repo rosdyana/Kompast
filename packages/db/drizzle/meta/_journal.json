@@ -407,6 +407,13 @@
       "when": 1797560533331,
       "tag": "0057_wise_george_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797564940273,
+      "tag": "0058_white_psynapse",
+      "breakpoints": true
     }
   ]
 }

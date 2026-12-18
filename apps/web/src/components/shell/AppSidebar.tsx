@@ -339,8 +339,9 @@ function TeamGroup({
   assignTeams?: SidebarShellData["teams"];
 }) {
   const { t } = useTranslation("nav");
+  const { t: tDocs } = useTranslation("docs");
   const router = useRouter();
-  const { createPage, openNotionImport } = useWorkbench();
+  const { createPage, createDatabase, openNotionImport } = useWorkbench();
   const [open, setOpen] = useState(true);
   const isUnassigned = team.id === "__unassigned";
   // Bulk Notion import into a team space is team-admin only (core
@@ -395,6 +396,9 @@ function TeamGroup({
                     <FileDown size={13} strokeWidth={1.75} />
                   </HoverAction>
                 )}
+                <HoverAction label={tDocs("newDatabase")} onClick={() => createDatabase({ teamId: team.id })}>
+                  <Table2 size={13} strokeWidth={1.75} />
+                </HoverAction>
                 <HoverAction label={t("newTeamDoc")} onClick={() => createPage({ teamId: team.id })}>
                   <Plus size={14} strokeWidth={2} />
                 </HoverAction>
@@ -549,7 +553,8 @@ function PrivateEmptyButton() {
 export function AppSidebar({ shell: loaded }: { shell: SidebarShellData }) {
   const shell = { ...loaded, pages: useOptimisticPages(loaded.pages, loaded.loadSeq, null) };
   const { t } = useTranslation("nav");
-  const { openPalette, openCreateIssue, createPage, openNotionImport } = useWorkbench();
+  const { t: tDocs } = useTranslation("docs");
+  const { openPalette, openCreateIssue, createPage, createDatabase, openNotionImport } = useWorkbench();
   const { setMobileOpen } = useSidebarCollapsed();
   const favorites = shell.pages.filter((p) => shell.favoriteIds.includes(p.id));
   // shell.pages is every visible non-project page; team-space ones go under
@@ -627,7 +632,7 @@ export function AppSidebar({ shell: loaded }: { shell: SidebarShellData }) {
                   onClick={() => setMobileOpen(false)}
                   className={cn(row, rowActive, "pl-[7px]")}
                 >
-                  <PageIcon icon={p.icon} size={16} />
+                  <PageIcon icon={p.icon} size={16} type={p.type} />
                   <span className="min-w-0 flex-1 truncate">{p.title || t("palette.untitled")}</span>
                   <Star size={12} strokeWidth={2} className="flex-none fill-current text-amber opacity-70" />
                 </Link>
@@ -671,6 +676,9 @@ export function AppSidebar({ shell: loaded }: { shell: SidebarShellData }) {
                 <FileDown size={13} strokeWidth={1.75} />
               </HoverAction>
             )}
+            <HoverAction label={tDocs("newDatabase")} onClick={() => createDatabase()}>
+              <Table2 size={13} strokeWidth={1.75} />
+            </HoverAction>
             <HoverAction label={t("newPage")} onClick={() => createPage()}>
               <Plus size={14} strokeWidth={2} />
             </HoverAction>
@@ -679,6 +687,10 @@ export function AppSidebar({ shell: loaded }: { shell: SidebarShellData }) {
           <button type="button" onClick={() => createPage()} className={cn(row, "mt-px text-text-3")}>
             <Plus size={16} strokeWidth={1.75} className="w-[18px] flex-none" />
             <span className="truncate">{t("newPage")}</span>
+          </button>
+          <button type="button" onClick={() => createDatabase()} className={cn(row, "text-text-3")}>
+            <Table2 size={15} strokeWidth={1.75} className="w-[18px] flex-none" />
+            <span className="truncate">{tDocs("newDatabase")}</span>
           </button>
         </div>
 
@@ -693,6 +705,9 @@ export function AppSidebar({ shell: loaded }: { shell: SidebarShellData }) {
           <SectionHeader label={t("privateDocs")} drop={{ projectId: null, teamId: null, private: true }}>
             <HoverAction label={t("importToPrivate")} onClick={() => openNotionImport("private")}>
               <FileDown size={13} strokeWidth={1.75} />
+            </HoverAction>
+            <HoverAction label={tDocs("newDatabase")} onClick={() => createDatabase({ private: true })}>
+              <Table2 size={13} strokeWidth={1.75} />
             </HoverAction>
             <HoverAction label={t("newPrivatePage")} onClick={() => createPage({ private: true })}>
               <Plus size={14} strokeWidth={2} />

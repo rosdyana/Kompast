@@ -54,10 +54,11 @@ function Icon({ icon, size }: { icon: string | null; size: number }) {
 
 function SharedPage() {
   const { t } = useTranslation("share");
+  const { t: tDocs } = useTranslation("docs");
   const meta = Route.useLoaderData();
   const { token } = Route.useParams();
   const [password, setPassword] = useState("");
-  const [content, setContent] = useState<{ title: string; icon: string | null; html: string } | null>(null);
+  const [content, setContent] = useState<{ title: string; icon: string | null; html: string; isDatabase: boolean } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   // A session that ended between the meta load and the content fetch.
@@ -203,9 +204,12 @@ function SharedPage() {
           </div>
         )}
         <h1 className="mb-6 text-[40px] font-bold leading-[1.2] tracking-[-0.02em] text-text">{content.title || t("untitled")}</h1>
+        {content.isDatabase && (
+          <p className="mb-6 rounded-[6px] bg-surface-2 px-3 py-2 text-[13.5px] text-text-2">{tDocs("databaseDoc.shareNote")}</p>
+        )}
         {content.html ? (
           <div ref={docRef} className="kp-doc kp-doc-static bn-default-styles" dangerouslySetInnerHTML={{ __html: content.html }} />
-        ) : (
+        ) : content.isDatabase ? null : (
           <p className="text-[15px] text-text-3">{t("emptyPage")}</p>
         )}
         <p className="mt-16 flex items-center gap-2 border-t border-border pt-5 text-[12.5px] text-text-3">

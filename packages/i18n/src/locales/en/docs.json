@@ -167,7 +167,8 @@
     "colLocation": "Location",
     "colCreatedBy": "Created by",
     "colUpdated": "Last edited",
-    "rootLocation": "Top level"
+    "rootLocation": "Top level",
+    "newDatabaseButton": "New database"
   },
   "trash": {
     "trashHeading": "Trash",
@@ -358,5 +359,38 @@
     "replace": "Replace selection",
     "failed": "AI request failed: {{message}}",
     "selectionChanged": "The selected text changed while the AI was writing, so it can only be inserted below."
+  },
+  "newDatabase": "New database",
+  "databaseDoc": {
+    "backToDatabase": "Back to {{title}}",
+    "shareNote": "Database views aren't available on shared links."
+  },
+  "databaseBlock": {
+    "slashItem": "Database view",
+    "newInlineSlashItem": "New inline database",
+    "pickerTitle": "Insert a database view",
+    "searchPlaceholder": "Search databases",
+    "databasesHeading": "Databases",
+    "viewsHeading": "Views",
+    "spaceWorkspace": "Workspace",
+    "spacePrivate": "Private",
+    "noDatabases": "No databases yet. Create one with \"New database\".",
+    "noMatches": "No matching databases",
+    "loadFailed": "Couldn't load databases",
+    "insert": "Insert",
+    "viewFallbackName": "Table",
+    "noAccess": "No access or deleted",
+    "createFailed": "Couldn't create the database",
+    "pickPrompt": "Pick a database to show here",
+    "placeholderGuest": "Database view"
+  },
+  "convertTable": {
+    "menuItem": "Convert to database",
+    "done_one": "Created a database with {{count}} row",
+    "done_other": "Created a database with {{count}} rows",
+    "hint": "Version History can restore the old table.",
+    "failed": "Couldn't convert the table",
+    "undo": "Undo",
+    "undoFailed": "Couldn't undo the conversion"
   }
 }

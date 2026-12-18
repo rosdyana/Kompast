@@ -107,6 +107,12 @@ import {
   requireCanMovePage,
   duplicatePageTree,
   requireWorkflowManager,
+  describeDatabase,
+  queryDatabaseNamed,
+  createDatabaseNamed,
+  addPropertyNamed,
+  createRowNamed,
+  updateRowNamed,
 } from "@kompast/core";
 import type { ApiAuthContext } from "@/lib/api-auth";
 import { ApiError } from "@/lib/api-auth";
@@ -122,6 +128,7 @@ import {
 } from "@/lib/api-resolvers";
 import { createServerEditor } from "@/lib/server-editor";
 import { seedPageContentFromMarkdown } from "./seed-page-content";
+import { FILTER_GUIDE, SORT_GUIDE, VALUES_GUIDE, propertyInputSchema, propertyTypeSchema, rowPropertiesMarkdown, sortsSchema } from "./database-api";
 
 function hasScope(ctx: ApiAuthContext, scope: string): boolean {
   const [resource, action] = scope.split(":");
@@ -657,7 +664,9 @@ export function buildMcpServer(ctx: ApiAuthContext) {
             args.projectKey !== undefined
               ? await tx.select().from(schema.page).where(and(eq(schema.page.organizationId, ctx.organizationId), isNull(schema.page.archivedAt), eq(schema.page.projectId, projectId!)))
               : await listPageTree(tx, ctx.organizationId, null);
-          const visible = await filterAccessiblePages(tx, pages, ctx);
+          // Database rows are child pages of a database page; they're queried with query_database, not listed (listPageTree already leaves them out).
+          const databaseIds = new Set(pages.filter((p) => p.type === "database").map((p) => p.id));
+          const visible = await filterAccessiblePages(tx, pages.filter((p) => !p.parentPageId || !databaseIds.has(p.parentPageId)), ctx);
           return { data: visible.map(serializePage) };
         }),
       )(),
@@ -665,12 +674,16 @@ export function buildMcpServer(ctx: ApiAuthContext) {
 
   server.registerTool(
     "get_page",
-    { description: "Get a page's metadata and content, rendered as Markdown.", inputSchema: { pageId: z.string().min(1) } },
+    {
+      description:
+        "Get a page's metadata and content, rendered as Markdown. For a database row, the row's properties are listed as \"- Name: value\" lines above the content. For a database page (type \"database\") use get_database and query_database.",
+      inputSchema: { pageId: z.string().min(1) },
+    },
     (args) =>
       tool(ctx, "pages:read", () =>
         withAuthorizedTenant(ctx, async (tx) => {
           const page = await resolvePage(tx, ctx, args.pageId, "view");
-          const content = await renderPageMarkdown(tx, page.id);
+          const content = (await rowPropertiesMarkdown(tx, page.id)) + (await renderPageMarkdown(tx, page.id));
           return { ...serializePage(page), content };
         }),
       )(),
@@ -1306,7 +1319,7 @@ export function buildMcpServer(ctx: ApiAuthContext) {
 
   server.registerTool(
     "search_pages",
-    { description: "Find doc pages by title.", inputSchema: { query: z.string().min(1), limit: z.number().int().positive().max(50).optional() } },
+    { description: "Find doc pages by title. Each result has a type: \"doc\", \"template\" or \"database\" (a database is queried with get_database / query_database; its rows are pages too and can show up here).", inputSchema: { query: z.string().min(1), limit: z.number().int().positive().max(50).optional() } },
     (args) =>
       tool(ctx, "pages:read", () =>
         withAuthorizedTenant(ctx, async (tx) => {
@@ -1319,6 +1332,139 @@ export function buildMcpServer(ctx: ApiAuthContext) {
           const visible = await filterAccessiblePages(tx, rows, ctx);
           return { data: visible.slice(0, args.limit ?? 20).map(serializePage) };
         }),
+      )(),
+  );
+
+  // ── Databases ────────────────────────────────────────────────────────
+
+  const databaseIdArg = z.string().min(1).describe("The database's page id (find it with search_pages: type \"database\").");
+
+  server.registerTool(
+    "get_database",
+    {
+      description:
+        "Get a database's schema and views: properties with their type, option names and valid filter operators, and each view (id, name, layout) with its filter, sorts, visible properties and grouping written by property name. Call this before query_database or create_database_row to learn the property and option names. A \"yourChanges\" entry on a view is the caller's own unsaved-for-everyone config.",
+      inputSchema: { databaseId: databaseIdArg },
+    },
+    (args) => tool(ctx, "pages:read", () => withAuthorizedTenant(ctx, (tx) => describeDatabase(tx, args.databaseId, ctx)))(),
+  );
+
+  server.registerTool(
+    "query_database",
+    {
+      description:
+        "Query a database's rows. Pass viewId to start from a saved view (its filter and sorts, plus the caller's own changes); a filter and/or sorts given here replace that part of the view. Rows come back with property values rendered readably (option names, user names, ISO dates) and a total. " +
+        `${FILTER_GUIDE} ${SORT_GUIDE} Relative dates resolve against today in timeZone (default UTC).`,
+      inputSchema: {
+        databaseId: databaseIdArg,
+        viewId: z.string().optional(),
+        filter: z.unknown().optional().describe("Filter group or condition by property name; see the tool description for the shape."),
+        sorts: sortsSchema.optional(),
+        search: z.string().optional().describe("Case-insensitive match on the row title."),
+        limit: z.number().int().positive().max(100).optional().describe("Default 100."),
+        offset: z.number().int().nonnegative().optional(),
+        timeZone: z.string().optional().describe("IANA zone for relative dates, e.g. \"Asia/Jakarta\". Default UTC."),
+      },
+    },
+    (args) =>
+      tool(ctx, "pages:read", () =>
+        withAuthorizedTenant(ctx, (tx) =>
+          queryDatabaseNamed(
+            tx,
+            { databasePageId: args.databaseId, viewId: args.viewId, filter: args.filter, sorts: args.sorts, search: args.search, limit: args.limit, offset: args.offset, timeZone: args.timeZone },
+            ctx,
+          ),
+        ),
+      )(),
+  );
+
+  server.registerTool(
+    "create_database",
+    {
+      description:
+        "Create a database (a table of rows, like a Notion database). It starts with a Title, a \"Status\" select (Not started / In progress / Done) and a \"Date\" property, plus any extra properties given. Place it like create_page: in a project, a team space, the caller's Private space, or the Workspace space, optionally under parentPageId. Returns the schema and defaultViewId.",
+      inputSchema: {
+        title: z.string().min(1),
+        projectKey: z.string().optional(),
+        teamId: z.string().optional().describe("Team space. Omit this and projectKey for the shared Workspace space."),
+        private: z.boolean().optional().describe("Put it in the caller's own Private space. Mutually exclusive with projectKey/teamId."),
+        parentPageId: z.string().nullable().optional(),
+        properties: z.array(propertyInputSchema).optional().describe("Extra properties, e.g. [{\"name\":\"Owner\",\"type\":\"person\"},{\"name\":\"Priority\",\"type\":\"select\",\"options\":[\"Low\",\"High\"]}]."),
+      },
+    },
+    (args) =>
+      tool(ctx, "pages:write", () =>
+        withAuthorizedTenant(ctx, async (tx) => {
+          const projectId = args.projectKey ? (await resolveProject(tx, ctx.organizationId, args.projectKey)).id : undefined;
+          if (args.teamId) await requireTeamMember(tx, { ...ctx, teamId: args.teamId });
+          return createDatabaseNamed(
+            tx,
+            {
+              title: args.title,
+              parentPageId: args.parentPageId,
+              projectId,
+              teamId: args.teamId,
+              privateOwnerId: args.private ? ctx.userId : undefined,
+              properties: args.properties,
+              origin: ctx.origin,
+              originClient: "mcp",
+            },
+            ctx,
+          );
+        }),
+      )(),
+  );
+
+  server.registerTool(
+    "add_database_property",
+    {
+      description:
+        "Add a property (column) to a database. Types: text, number, select, multi_select, date, person, checkbox, url. For select and multi_select pass the option names. Needs edit access to the database. Returns the property with its option ids.",
+      inputSchema: {
+        databaseId: databaseIdArg,
+        name: z.string().min(1),
+        type: propertyTypeSchema,
+        options: z.array(z.string().min(1)).optional().describe("Option names, for select and multi_select."),
+      },
+    },
+    (args) =>
+      tool(ctx, "pages:write", () =>
+        withAuthorizedTenant(ctx, (tx) =>
+          addPropertyNamed(tx, { databasePageId: args.databaseId, name: args.name, type: args.type, options: args.options, origin: ctx.origin, originClient: "mcp" }, ctx),
+        ),
+      )(),
+  );
+
+  server.registerTool(
+    "create_database_row",
+    {
+      description: `Add a row to a database. ${VALUES_GUIDE} Returns the row rendered with names.`,
+      inputSchema: {
+        databaseId: databaseIdArg,
+        title: z.string().min(1),
+        values: z.record(z.string(), z.unknown()).optional().describe("Property name -> value, e.g. {\"Status\":\"In progress\",\"Owner\":\"me\",\"Date\":\"2026-12-24\"}."),
+      },
+    },
+    (args) =>
+      tool(ctx, "pages:write", () =>
+        withAuthorizedTenant(ctx, (tx) =>
+          createRowNamed(tx, { databasePageId: args.databaseId, title: args.title, values: args.values, origin: ctx.origin, originClient: "mcp" }, ctx),
+        ),
+      )(),
+  );
+
+  server.registerTool(
+    "update_database_row",
+    {
+      description: `Set or clear property values on a database row (partial: properties not listed are left alone). ${VALUES_GUIDE} Returns the row rendered with names.`,
+      inputSchema: {
+        rowPageId: z.string().min(1).describe("The row's page id (the id of a row from query_database)."),
+        values: z.record(z.string(), z.unknown()).describe("Property name -> new value; null clears. Include \"Title\" to rename the row."),
+      },
+    },
+    (args) =>
+      tool(ctx, "pages:write", () =>
+        withAuthorizedTenant(ctx, (tx) => updateRowNamed(tx, { rowPageId: args.rowPageId, values: args.values, origin: ctx.origin, originClient: "mcp" }, ctx)),
       )(),
   );
 

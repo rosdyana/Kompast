@@ -1,0 +1,261 @@
+{
+  "untitled": "未命名",
+  "common": {
+    "cancel": "取消",
+    "close": "關閉",
+    "retry": "再試一次",
+    "save": "儲存"
+  },
+  "types": {
+    "text": "文字",
+    "number": "數字",
+    "select": "單選",
+    "multi_select": "多選",
+    "date": "日期",
+    "person": "人員",
+    "checkbox": "核取方塊",
+    "url": "網址"
+  },
+  "virtual": {
+    "title": "標題",
+    "created_time": "建立時間",
+    "last_edited_time": "最後編輯時間",
+    "created_by": "建立者"
+  },
+  "colors": {
+    "gray": "灰色",
+    "blue": "藍色",
+    "green": "綠色",
+    "amber": "琥珀色",
+    "red": "紅色",
+    "violet": "紫色"
+  },
+  "errors": {
+    "generic": "發生錯誤。",
+    "noAccess": "沒有存取權限，或此資料庫已不存在",
+    "loadRows": "無法載入資料列",
+    "saveRow": "無法儲存變更",
+    "saveView": "無法儲存您的檢視設定",
+    "saveForEveryone": "無法為所有人儲存檢視",
+    "createRow": "無法新增資料列",
+    "moveRow": "無法移動資料列",
+    "createView": "無法新增檢視",
+    "updateView": "無法更新檢視",
+    "deleteView": "無法刪除檢視",
+    "addOption": "無法新增選項"
+  },
+  "toolbar": {
+    "filter": "篩選",
+    "sort": "排序",
+    "properties": "屬性",
+    "group": "分組",
+    "search": "搜尋資料列",
+    "clearSearch": "清除搜尋",
+    "new": "新增"
+  },
+  "views": {
+    "label": "檢視",
+    "add": "新增檢視",
+    "addTable": "表格檢視",
+    "addBoard": "看板檢視",
+    "defaultTable": "表格",
+    "defaultBoard": "看板",
+    "copyName": "{{name}}（副本）",
+    "menu": "檢視「{{name}}」的選項",
+    "rename": "重新命名",
+    "duplicate": "複製",
+    "layoutTable": "以表格顯示",
+    "layoutBoard": "以看板顯示",
+    "delete": "刪除檢視",
+    "lastView": "資料庫至少要有一個檢視",
+    "deleteTitle": "要刪除此檢視嗎？",
+    "deleteBody": "「{{name}}」將對所有人移除，資料列會保留。"
+  },
+  "personal": {
+    "onlyYou": "只有您看得到這些變更",
+    "saveForEveryone": "為所有人儲存",
+    "reset": "重設",
+    "savedForEveryone": "已為所有人儲存檢視"
+  },
+  "filter": {
+    "empty": "尚無篩選條件。新增規則以縮小資料列範圍。",
+    "emptyGroup": "此群組還沒有規則。",
+    "where": "當",
+    "and": "且",
+    "or": "或",
+    "groupOperator": "符合全部或任一規則",
+    "addRule": "新增篩選規則",
+    "addGroup": "新增篩選群組",
+    "removeRule": "移除篩選規則",
+    "removeGroup": "移除篩選群組",
+    "property": "屬性",
+    "operator": "條件",
+    "value": "值",
+    "choose": "選擇…",
+    "me": "我",
+    "active": "使用中的篩選",
+    "groupChip_other": "群組內 {{count}} 條規則",
+    "date": "日期",
+    "dateFrom": "開始日期",
+    "dateTo": "結束日期",
+    "dateMode": "日期類型",
+    "exactDate": "指定日期",
+    "dateRange": "日期範圍",
+    "op": {
+      "contains": "包含",
+      "does_not_contain": "不包含",
+      "equals": "等於",
+      "does_not_equal": "不等於",
+      "starts_with": "開頭為",
+      "ends_with": "結尾為",
+      "eq": "=",
+      "neq": "≠",
+      "gt": ">",
+      "gte": "≥",
+      "lt": "<",
+      "lte": "≤",
+      "date_is": "是",
+      "date_before": "早於",
+      "date_after": "晚於",
+      "date_on_or_before": "不晚於",
+      "date_on_or_after": "不早於",
+      "date_between": "介於",
+      "is": "是",
+      "is_not": "不是",
+      "has_any": "是其中任一",
+      "has_none": "不是其中任一",
+      "is_checked": "已勾選",
+      "is_not_checked": "未勾選",
+      "is_empty": "為空",
+      "is_not_empty": "不為空"
+    },
+    "relative": {
+      "today": "今天",
+      "tomorrow": "明天",
+      "yesterday": "昨天",
+      "this_week": "本週",
+      "last_week": "上週",
+      "next_week": "下週",
+      "this_month": "本月",
+      "last_month": "上個月",
+      "next_month": "下個月",
+      "past_7_days": "過去 7 天",
+      "next_7_days": "未來 7 天",
+      "past_30_days": "過去 30 天",
+      "next_30_days": "未來 30 天"
+    }
+  },
+  "sort": {
+    "empty": "資料列目前為手動排序。新增排序即可依屬性排列。",
+    "add": "新增排序",
+    "property": "排序依據",
+    "toggleDirection": "切換排序方向",
+    "ascending": "遞增",
+    "descending": "遞減",
+    "remove": "移除排序",
+    "clear": "清除所有排序"
+  },
+  "properties": {
+    "hint": "選擇要顯示的欄位與順序。此設定只為您儲存；「為所有人儲存」才會分享給大家。",
+    "alwaysShown": "一律顯示",
+    "hidden": "已隱藏",
+    "add": "新增屬性",
+    "edit": "編輯屬性「{{name}}」",
+    "editShort": "編輯屬性",
+    "hide": "隱藏「{{name}}」",
+    "hideShort": "隱藏欄位",
+    "show": "顯示「{{name}}」"
+  },
+  "property": {
+    "addTitle": "新增屬性",
+    "editTitle": "編輯屬性",
+    "name": "名稱",
+    "nameRequired": "請為屬性命名。",
+    "type": "類型",
+    "typeChangeWarning": "變更類型時會盡可能轉換現有的值（例如文字轉數字），無法轉換的值會被清除。",
+    "cleared_other": "{{count}} 個值無法轉換，已被清除",
+    "options": "選項",
+    "optionName": "選項名稱",
+    "optionColor": "選項顏色",
+    "addOption": "新增選項",
+    "removeOption": "移除選項",
+    "preview": "選項",
+    "removedOptionsWarning_other": "已移除 {{count}} 個選項：每一列中的這些選項都會被清除。",
+    "numberFormat": "數字格式",
+    "formatNumber": "數字",
+    "formatPercent": "百分比",
+    "formatCurrency": "貨幣",
+    "currency": "貨幣代碼",
+    "currencyHint": "三個字母，例如 USD 或 TWD。",
+    "includeTime": "包含時間",
+    "delete": "刪除屬性",
+    "deleteConfirm": "要刪除「{{name}}」及其所有值嗎？",
+    "deleteYes": "是，刪除"
+  },
+  "table": {
+    "empty": "尚無資料列",
+    "emptyHint": "新增第一列，開始填寫這個資料庫。",
+    "noMatches": "沒有符合的資料列",
+    "noMatchesHint": "請調整或清除篩選條件與搜尋。",
+    "clearFilters": "清除篩選",
+    "count_other": "{{count}} 列",
+    "loadMore": "載入更多",
+    "loading": "載入中…",
+    "resize": "調整「{{name}}」欄寬",
+    "rowTitle": "資料列標題",
+    "renameRow": "重新命名資料列"
+  },
+  "board": {
+    "groupBy": "分組依據",
+    "choose": "選擇…",
+    "hideEmpty": "隱藏空白群組",
+    "noGroupBy": "請選擇分組屬性",
+    "noGroupByHint": "看板需要單選或人員屬性，請在「屬性」中新增。",
+    "noValue": "無{{name}}",
+    "columnLabel_other": "欄，{{count}} 列",
+    "newInColumn": "在此欄新增資料列"
+  },
+  "cell": {
+    "empty": "空白",
+    "edit": "編輯{{name}}"
+  },
+  "picker": {
+    "search": "搜尋…",
+    "searchOrCreate": "搜尋或建立…",
+    "create": "建立「{{name}}」",
+    "clear": "清除",
+    "noMatches": "沒有符合項目"
+  },
+  "date": {
+    "start": "日期",
+    "end": "結束日期",
+    "endDate": "結束日期",
+    "clear": "清除",
+    "done": "完成"
+  },
+  "person": {
+    "unknown": "未知人員"
+  },
+  "reorder": {
+    "handle": "拖曳以重新排序"
+  },
+  "embedded": {
+    "open": "開啟資料庫"
+  },
+  "panel": {
+    "label": "屬性",
+    "created": "建立於 {{when}}",
+    "edited": "編輯於 {{when}}",
+    "by": "由"
+  },
+  "dnd": {
+    "start": "已拿起 {{name}}。",
+    "over": "{{name}} 位於 {{target}} 上方。",
+    "overNone": "{{name}} 不在放置目標上方。",
+    "end": "{{name}} 已放到 {{target}}。",
+    "endNone": "{{name}} 已放下。",
+    "cancel": "已取消移動 {{name}}。",
+    "instructions": "按空白鍵拿起項目，使用方向鍵移動，再按一次空白鍵放下，或按 Escape 取消。",
+    "item": "項目"
+  }
+}

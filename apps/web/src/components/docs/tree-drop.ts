@@ -11,6 +11,8 @@ export interface TreePage {
   teamId?: string | null;
   privateOwnerId?: string | null;
   sharedWith?: string[];
+  /** "database" pages only accept rows through their own New button, never a page dropped inside (core refuses it too). */
+  type?: string;
 }
 
 export type DropZone = "before" | "inside" | "after";
@@ -95,6 +97,7 @@ export function resolveTreeDrop(pages: TreePage[], draggedId: string, target: Dr
   const crossesSpace = !sameTreeSpace(dragged, row);
 
   if (target.zone === "inside") {
+    if (row.type === "database") return null;
     if (dragged.parentPageId === row.id) return null;
     return { parentPageId: row.id, crossesSpace };
   }

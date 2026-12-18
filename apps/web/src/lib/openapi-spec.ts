@@ -290,6 +290,65 @@ export function buildOpenApiSpec(serverUrl: string) {
           responses: { "200": { description: "OK" }, "401": problemJson, "404": problemJson },
         },
       },
+      "/api/v1/databases/{databaseId}": {
+        parameters: [{ name: "databaseId", in: "path", required: true, schema: { type: "string" }, description: "The database's page id" }],
+        get: {
+          summary: "Get a database's schema and views",
+          description:
+            "Properties with type, option names and valid filter operators, and every view (id, name, layout) with its filter, sorts and visible properties written by property name. Needs pages:read. 404 when the database doesn't exist or the caller can't open it.",
+          responses: { "200": { description: "OK" }, "401": problemJson, "404": problemJson },
+        },
+      },
+      "/api/v1/databases/{databaseId}/query": {
+        parameters: [{ name: "databaseId", in: "path", required: true, schema: { type: "string" } }],
+        post: {
+          summary: "Query a database's rows",
+          description:
+            "Property names (case-insensitive) or ids are accepted everywhere, as are option names, user names/emails and \"me\". The filter is a group {op: and|or, children: [...]} of conditions {property, operator, value} and one level of nested groups; " +
+            "a single condition or a list (AND) also works. Example: {\"op\":\"and\",\"children\":[{\"property\":\"Status\",\"operator\":\"is\",\"value\":\"Done\"},{\"op\":\"or\",\"children\":[{\"property\":\"Owner\",\"operator\":\"has_any\",\"value\":[\"me\"]},{\"property\":\"Priority\",\"operator\":\"is\",\"value\":\"High\"}]}]}. " +
+            "Operators per type are listed by GET /databases/{databaseId}. With viewId, the view's filter and sorts are the base and a filter/sorts given here replace that part. Relative dates use today in timeZone (default UTC).",
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    viewId: { type: "string" },
+                    filter: { type: "object", description: "Filter group or condition; see the description." },
+                    sorts: { type: "array", items: { type: "object", required: ["property"], properties: { property: { type: "string" }, direction: { type: "string", enum: ["asc", "desc"] } } } },
+                    search: { type: "string", description: "Case-insensitive match on the row title" },
+                    limit: { type: "integer", maximum: 100 },
+                    offset: { type: "integer" },
+                    timeZone: { type: "string", example: "Asia/Jakarta" },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "OK: rows (property values rendered with option and user names, ISO dates), total, hasMore, appliedFilter, appliedSorts" }, "400": problemJson, "401": problemJson, "404": problemJson },
+        },
+      },
+      "/api/v1/databases/{databaseId}/rows": {
+        parameters: [{ name: "databaseId", in: "path", required: true, schema: { type: "string" } }],
+        post: {
+          summary: "Add a row to a database",
+          description: "values is keyed by property name (or id): text/url string, number, checkbox boolean, select one option name, multi_select option names, person names/emails/\"me\", date \"YYYY-MM-DD\" or {start,end}. Needs pages:write and edit access.",
+          requestBody: { content: { "application/json": { schema: { type: "object", properties: { title: { type: "string" }, values: { type: "object", additionalProperties: true } } } } } },
+          responses: { "201": { description: "Created: the row rendered with names" }, "400": problemJson, "401": problemJson, "404": problemJson },
+        },
+      },
+      "/api/v1/databases/{databaseId}/rows/{pageId}": {
+        parameters: [
+          { name: "databaseId", in: "path", required: true, schema: { type: "string" } },
+          { name: "pageId", in: "path", required: true, schema: { type: "string" }, description: "The row's page id" },
+        ],
+        patch: {
+          summary: "Set or clear a row's property values",
+          description: "Partial: properties not listed are left alone; null clears one; \"Title\" renames the row. Same value formats as creating a row.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["values"], properties: { values: { type: "object", additionalProperties: true } } } } } },
+          responses: { "200": { description: "OK: the row rendered with names" }, "400": problemJson, "401": problemJson, "404": problemJson },
+        },
+      },
       "/api/v1/pages/{pageId}/comments": {
         parameters: [{ name: "pageId", in: "path", required: true, schema: { type: "string" } }],
         get: { summary: "List comments on a page", responses: { "200": { description: "OK", content: { "application/json": { schema: { type: "object", properties: { data: { type: "array", items: comment } } } } } } } },

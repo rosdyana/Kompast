@@ -1,6 +1,7 @@
 import { createFileRoute, ClientOnly, Link, useRouter, useLoaderData } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowLeft,
   Building2,
   Copy,
   CopyPlus,
@@ -23,6 +24,8 @@ import {
   X,
 } from "lucide-react";
 import { Button, IconButton } from "@kompast/ui/Button";
+import { DatabaseView } from "@/components/database/DatabaseView";
+import { RowPropertiesPanel } from "@/components/database/RowPropertiesPanel";
 import { Avatar } from "@kompast/ui/Avatar";
 import { Badge } from "@kompast/ui/Badge";
 import { Popover } from "@kompast/ui/Popover";
@@ -67,6 +70,7 @@ import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
 import type { Block } from "@blocknote/core";
 
 export const Route = createFileRoute("/_app/docs/$pageId")({
+  validateSearch: (search: Record<string, unknown>): { view?: string } => (typeof search.view === "string" && search.view ? { view: search.view } : {}),
   loader: ({ params }) => getPageDetailFn({ data: params.pageId }),
   component: DocPage,
   notFoundComponent: NoAccessState,
@@ -101,6 +105,8 @@ function DocPageBody({ data }: { data: PageData }) {
   const { t, i18n } = useTranslation(["docs", "common"]);
   const intlLocale = INTL_LOCALE[i18n.language as SupportedLocale] ?? "en-US";
   const shell = useLoaderData({ from: "/_app" });
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const router = useRouter();
   const toast = useToast();
   const actions = usePageActions();
@@ -173,6 +179,10 @@ function DocPageBody({ data }: { data: PageData }) {
   const copyLink = () => actions.copyLink(data.page.id);
   const moveToTrash = () => actions.trash(data.page, { leave: true });
 
+  // A database page shows its views under the (short) description; a page whose parent is a database is a row.
+  const isDatabase = data.page.type === "database";
+  const parentDatabase = !isDatabase && data.ancestors.length > 0 && data.ancestors[data.ancestors.length - 1]!.type === "database" ? data.ancestors[data.ancestors.length - 1]! : null;
+
   // ── Topbar chrome ────────────────────────────────────────────────────
   const crumbs: Crumb[] = [];
   // The space crumb leads, so where a page lives (and so who can see it) is
@@ -197,9 +207,9 @@ function DocPageBody({ data }: { data: PageData }) {
     });
   }
   for (const a of data.ancestors) {
-    crumbs.push({ label: a.title || t("untitled"), icon: <PageIcon icon={a.icon} size={15} />, link: { to: "/docs/$pageId", params: { pageId: a.id } } });
+    crumbs.push({ label: a.title || t("untitled"), icon: <PageIcon icon={a.icon} size={15} type={a.type} />, link: { to: "/docs/$pageId", params: { pageId: a.id } } });
   }
-  crumbs.push({ label: title || t("untitled"), icon: <PageIcon icon={icon} size={15} /> });
+  crumbs.push({ label: title || t("untitled"), icon: <PageIcon icon={icon} size={15} type={data.page.type} /> });
 
   const updatedAt = new Date(data.page.updatedAt);
   const createdAt = new Date(data.page.createdAt);
@@ -231,6 +241,7 @@ function DocPageBody({ data }: { data: PageData }) {
           <MoreMenu
             canEdit={data.canEdit}
             isTemplate={isTemplate}
+            isDatabase={isDatabase}
             fullWidth={fullWidth}
             onDuplicate={duplicate}
             onCopyLink={copyLink}
@@ -245,11 +256,21 @@ function DocPageBody({ data }: { data: PageData }) {
         </div>
       ),
     },
-    [title, icon, favorited, isTemplate, fullWidth, data, intlLocale],
+    [title, icon, favorited, isTemplate, isDatabase, fullWidth, data, intlLocale],
   );
 
   return (
-    <div className={cn("mx-auto w-full pb-24 pt-10 sm:pt-16 print:max-w-none print:px-0 print:pb-0 print:pt-0", fullWidth ? "max-w-none px-6 sm:px-24" : "max-w-[780px] px-6 sm:px-[30px]")}>
+    <div className={cn("mx-auto w-full pb-24 pt-10 sm:pt-16 print:max-w-none print:px-0 print:pb-0 print:pt-0", fullWidth || isDatabase ? "max-w-none px-6 sm:px-24" : "max-w-[780px] px-6 sm:px-[30px]")}>
+      {parentDatabase && (
+        <Link
+          to="/docs/$pageId"
+          params={{ pageId: parentDatabase.id }}
+          className="-mt-4 mb-3 inline-flex h-7 max-w-full items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-text-3 hover:bg-surface-3 hover:text-text-2 sm:-mt-8"
+        >
+          <ArrowLeft size={14} strokeWidth={1.75} className="flex-none" />
+          <span className="truncate">{t("databaseDoc.backToDatabase", { title: parentDatabase.title || t("untitled") })}</span>
+        </Link>
+      )}
       <PageHeading
         icon={icon}
         title={title}
@@ -279,6 +300,12 @@ function DocPageBody({ data }: { data: PageData }) {
         </ClientOnly>
       </div>
 
+      {parentDatabase && (
+        <div className="mb-4">
+          <RowPropertiesPanel rowPageId={data.page.id} databasePageId={parentDatabase.id} canEdit={data.canEdit} />
+        </div>
+      )}
+
       {!data.canEdit && (
         <p className="mb-4 rounded-[6px] bg-surface-2 px-3 py-2 text-[13px] text-text-2">{t("pageDetail.readOnly")}</p>
       )}
@@ -288,7 +315,7 @@ function DocPageBody({ data }: { data: PageData }) {
       )}
       {/* Hidden, not unmounted, while a translation is shown: unmounting would drop the live collab session. */}
       <div className={cn(translation.translated && "hidden")}>
-        <ClientOnly fallback={<div className="min-h-[40vh]" />}>
+        <ClientOnly fallback={<div className={isDatabase ? "min-h-[3rem]" : "min-h-[40vh]"} />}>
           <DocEditor
             pageId={data.page.id}
             collabToken={data.collabToken}
@@ -298,12 +325,24 @@ function DocPageBody({ data }: { data: PageData }) {
             userName={shell.user.name}
             historyButton={false}
             onEditorReady={setEditor}
+            compact={isDatabase}
           />
         </ClientOnly>
       </div>
 
-      <SubPagesSection data={data} />
-      <LinkedIssuesSection data={data} />
+      {isDatabase && (
+        <div className="mt-4">
+          <DatabaseView
+            databasePageId={data.page.id}
+            viewParam={search.view}
+            userId={shell.user.id}
+            onViewChange={(view) => void navigate({ to: ".", search: (prev: { view?: string }) => ({ ...prev, view }), replace: true })}
+          />
+        </div>
+      )}
+
+      {!isDatabase && <SubPagesSection data={data} />}
+      {!isDatabase && <LinkedIssuesSection data={data} />}
       {data.backlinkPages.length > 0 && (
         <DocSection title={t("pageDetail.mentionedInHeading")}>
           {data.backlinkPages.map((p) => (
@@ -782,6 +821,8 @@ function MoreMenu(props: {
   /** Team-space docs: only the author or a team admin (core canRemovePage). */
   canTrash: boolean;
   isTemplate: boolean;
+  /** A database page can't become a template (that would overwrite its type). */
+  isDatabase: boolean;
   fullWidth: boolean;
   onDuplicate: () => void;
   onCopyLink: () => void;
@@ -831,7 +872,7 @@ function MoreMenu(props: {
           <MenuItem icon={<CopyPlus size={15} />} onClick={run(props.onDuplicate)}>
             {t("pageDetail.duplicate")}
           </MenuItem>
-          {props.canEdit && (
+          {props.canEdit && !props.isDatabase && (
             <MenuItem icon={<LayoutTemplate size={15} />} onClick={run(props.onToggleTemplate)}>
               {props.isTemplate ? t("pageDetail.removeTemplate") : t("pageDetail.makeTemplate")}
             </MenuItem>
@@ -887,7 +928,7 @@ function DocSection({ title, children, action }: { title: string; children: Reac
   );
 }
 
-function PageRow({ id, title, icon }: { id: string; title: string; icon: string | null }) {
+function PageRow({ id, title, icon, type }: { id: string; title: string; icon: string | null; type?: string }) {
   const { t } = useTranslation("docs");
   return (
     <Link
@@ -895,7 +936,7 @@ function PageRow({ id, title, icon }: { id: string; title: string; icon: string 
       params={{ pageId: id }}
       className="-mx-2 flex h-8 items-center gap-2 rounded-[6px] px-2 text-[15px] text-text hover:bg-surface-3"
     >
-      <PageIcon icon={icon} size={17} />
+      <PageIcon icon={icon} size={17} type={type} />
       <span className={cn("truncate underline decoration-border-2 underline-offset-4", !title && "text-text-3")}>{title || t("untitled")}</span>
     </Link>
   );
@@ -922,7 +963,7 @@ function SubPagesSection({ data }: { data: PageData }) {
     <DocSection title={t("pageDetail.subPagesHeading")}>
       <div className="flex flex-col">
         {data.children.map((child) => (
-          <PageRow key={child.id} id={child.id} title={child.title} icon={child.icon} />
+          <PageRow key={child.id} id={child.id} title={child.title} icon={child.icon} type={child.type} />
         ))}
         {data.canEdit && (
           <button

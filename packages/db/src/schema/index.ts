@@ -25,6 +25,7 @@ export * from "./priority";
 export * from "./sprint";
 export * from "./settings";
 export * from "./page";
+export * from "./database";
 export * from "./api";
 export * from "./notification";
 export * from "./automation";

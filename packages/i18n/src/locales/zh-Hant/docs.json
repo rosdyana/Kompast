@@ -166,7 +166,8 @@
     "colLocation": "位置",
     "colCreatedBy": "建立者",
     "colUpdated": "最後編輯",
-    "rootLocation": "最上層"
+    "rootLocation": "最上層",
+    "newDatabaseButton": "新增資料庫"
   },
   "trash": {
     "trashHeading": "垃圾桶",
@@ -357,5 +358,37 @@
     "replace": "取代選取內容",
     "failed": "AI 請求失敗：{{message}}",
     "selectionChanged": "AI 撰寫期間選取的文字已變更，因此只能插入到下方。"
+  },
+  "newDatabase": "新增資料庫",
+  "databaseDoc": {
+    "backToDatabase": "返回 {{title}}",
+    "shareNote": "分享連結不提供資料庫檢視。"
+  },
+  "databaseBlock": {
+    "slashItem": "資料庫檢視",
+    "newInlineSlashItem": "新增內嵌資料庫",
+    "pickerTitle": "插入資料庫檢視",
+    "searchPlaceholder": "搜尋資料庫",
+    "databasesHeading": "資料庫",
+    "viewsHeading": "檢視",
+    "spaceWorkspace": "工作區",
+    "spacePrivate": "私人",
+    "noDatabases": "尚無資料庫。請使用「新增資料庫」建立。",
+    "noMatches": "找不到符合的資料庫",
+    "loadFailed": "無法載入資料庫",
+    "insert": "插入",
+    "viewFallbackName": "表格",
+    "noAccess": "無權限或已刪除",
+    "createFailed": "無法建立資料庫",
+    "pickPrompt": "選擇要在此顯示的資料庫",
+    "placeholderGuest": "資料庫檢視"
+  },
+  "convertTable": {
+    "menuItem": "轉換為資料庫",
+    "done_other": "已建立包含 {{count}} 列的資料庫",
+    "hint": "可從版本記錄還原舊表格。",
+    "failed": "無法轉換表格",
+    "undo": "復原",
+    "undoFailed": "無法復原轉換"
   }
 }
