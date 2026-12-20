@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "lucide-react": "^1.89.0"
+    "lucide-react": "^1.93.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.4",
     "typescript": "^7.0.2"
