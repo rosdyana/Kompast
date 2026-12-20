@@ -27,9 +27,9 @@
     "changelog:backfill": "node scripts/changelog-backfill.mjs"
   },
   "devDependencies": {
-    "turbo": "^2.11.14",
+    "turbo": "^2.11.17",
     "typescript": "^7.0.2",
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.12"
   },
   "pnpm": {
     "auditConfig": {
