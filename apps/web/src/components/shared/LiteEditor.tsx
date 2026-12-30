@@ -10,7 +10,7 @@ import { useTheme } from "@kompast/ui/theme";
 import { EmojiPicker } from "@/components/shared/EmojiPicker";
 import { issueMentionInlineSpec } from "@/components/shared/IssueMentionInlineContent";
 import { userMentionInlineSpec } from "@/components/shared/UserMentionInlineContent";
-import { searchWorkspaceFn } from "@/lib/server-fns/search";
+import { useMentionMenu } from "@/components/shared/useMentionMenu";
 import { useBlockNoteDictionary } from "@/lib/blocknote-dictionary";
 import { handleImagePaste, reportingUpload } from "@/lib/editor-image-upload";
 import { useToast } from "@kompast/ui/Toast";
@@ -80,6 +80,16 @@ export function LiteEditor({ initialContent, onChange, autoFocus, className, pla
     [locale],
   );
 
+  const mentionItems = useMentionMenu({
+    editor,
+    extraScopes: ["issues"],
+    onPickPerson: (p) => editor.insertInlineContent([{ type: "userMention", props: { userId: p.id, name: p.name } }, " "] as any),
+    onPickIssue: (i) =>
+      editor.insertInlineContent(
+        [{ type: "issueMention", props: { issueId: i.id, projectKey: i.projectKey, keySeq: String(i.keySeq), teamId: i.teamId ?? "", title: i.title } }, " "] as any,
+      ),
+  });
+
   // BlockNoteView's own autoFocus doesn't reliably land when the editor
   // mounts after a click (e.g. an expanding comment box) — without this,
   // focus stays on <body> and the first keystrokes hit global shortcuts.
@@ -118,30 +128,7 @@ export function LiteEditor({ initialContent, onChange, autoFocus, className, pla
         autoFocus={autoFocus}
         className={`kp-lite-editor [&_.bn-editor]:bg-transparent!${emojiButton ? " [&_.bn-editor]:pr-7!" : ""}`}
       >
-        <SuggestionMenuController
-          triggerCharacter="@"
-          getItems={async (query) => {
-            if (query.trim().length < 2) return [];
-            const { people, issues } = await searchWorkspaceFn({ data: query });
-            return [
-              ...people.map((p) => ({
-                title: p.name,
-                subtext: p.email,
-                group: t("mentionGroupPeople"),
-                onItemClick: () => editor.insertInlineContent([{ type: "userMention", props: { userId: p.id, name: p.name } }, " "] as any),
-              })),
-              ...issues.map((i) => ({
-                title: `${i.projectKey}-${i.keySeq}`,
-                subtext: i.title,
-                group: t("mentionGroupIssues"),
-                onItemClick: () =>
-                  editor.insertInlineContent(
-                    [{ type: "issueMention", props: { issueId: i.id, projectKey: i.projectKey, keySeq: String(i.keySeq), teamId: i.teamId ?? "", title: i.title } }, " "] as any,
-                  ),
-              })),
-            ];
-          }}
-        />
+        <SuggestionMenuController triggerCharacter="@" getItems={mentionItems} />
       </BlockNoteView>
       {emojiButton && (
         <>
