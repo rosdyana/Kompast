@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-30",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "For admins: version 0.23.0 was never published because its security scan failed; this release ships its changes, including the faster @ mentions.",
+          "id": "Untuk admin: versi 0.23.0 tidak pernah diterbitkan karena pemindaian keamanannya gagal; rilis ini membawa semua perubahannya, termasuk @ mention yang lebih cepat.",
+          "zh-Hant": "給管理員：0.23.0 版因安全掃描未通過而沒有發布；本版本包含它的所有變更，包括更快速的 @ 提及。"
+        }
+      }
+    ],
+    "maintenance": 1
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-30",
     "items": [
