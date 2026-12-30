@@ -60,6 +60,8 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
+          # Reviewed exceptions, each with its reason and removal condition.
+          trivyignores: .trivyignore
 
   # Publishes the installer and its runtime files as a GitHub Release — only
   # after every image above was built, pushed AND passed its Trivy scan, so
