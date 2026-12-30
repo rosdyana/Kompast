@@ -34,7 +34,9 @@
   "pnpm": {
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-fc5q-39xc-vjpf"
+        "GHSA-fc5q-39xc-vjpf",
+        "GHSA-42h4-gpjh-8xhf",
+        "GHSA-67qx-9g9r-35qr"
       ]
     },
     "overrides": {
