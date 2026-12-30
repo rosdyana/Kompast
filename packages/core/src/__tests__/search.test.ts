@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createProject } from "../project";
 import { createIssue } from "../issue";
-import { resolveIssueRef, searchWorkspace } from "../search";
+import { resolveIssueRef, searchPages, searchPeople, searchWorkspace } from "../search";
 import { withAuthorizedTenant } from "../permissions";
 import { id } from "../ids";
 
@@ -22,6 +22,7 @@ describe("search", () => {
   const otherTeamId = "test-search-other-team";
 
   async function cleanup() {
+    await admin.delete(schema.page).where(eq(schema.page.organizationId, orgId));
     await admin.delete(schema.project).where(eq(schema.project.organizationId, orgId));
     await admin.delete(schema.project).where(eq(schema.project.organizationId, otherOrgId));
     await admin.delete(schema.team).where(eq(schema.team.organizationId, orgId));
@@ -144,6 +145,60 @@ describe("search", () => {
     expect(result.issues).toHaveLength(0);
     expect(result.people).toHaveLength(0);
   });
+
+  describe("mention pickers", () => {
+    const ctx = { userId, organizationId: orgId };
+
+    it("searchPeople matches from one character, by name or email local part, ranked by where the name matches", async () => {
+      const extra = [
+        { id: "test-search-anita", name: "Anita Wijaya" },
+        { id: "test-search-zaki", name: "Zaki Andika" },
+      ];
+      const drop = async () => {
+        for (const u of extra) {
+          await admin.delete(schema.member).where(eq(schema.member.userId, u.id));
+          await admin.delete(schema.user).where(eq(schema.user.id, u.id));
+        }
+      };
+      await drop();
+      await admin.insert(schema.user).values(extra.map((u) => ({ ...u, email: `${u.id}@example.com` })));
+      await admin.insert(schema.member).values(extra.map((u) => ({ id: id("mem"), organizationId: orgId, userId: u.id, role: "member" as const })));
+      try {
+        const names = async (q: string) => (await withAuthorizedTenant(ctx, (tx) => searchPeople(tx, orgId, q))).map((p) => p.name);
+        // Name starts with "an", then a later word does, then "an" inside a word (alphabetical would be Anita, Rani, Zaki).
+        expect(await names("an")).toEqual(["Anita Wijaya", "Zaki Andika", "Rani Adyatma"]);
+        expect(await names("r")).toContain("Rani Adyatma");
+        expect(await names("test-search-zaki")).toEqual(["Zaki Andika"]);
+        // Every fixture email is @example.com: a piece of the domain matches no one.
+        expect(await names("example")).toEqual([]);
+        // Members of another org never show, and LIKE wildcards are literal.
+        expect(await names("budi")).toEqual([]);
+        expect(await names("%")).toEqual([]);
+      } finally {
+        await drop();
+      }
+    });
+
+    it("searchPages returns only picker fields for visible, live pages", async () => {
+      await admin.insert(schema.page).values([
+        { id: "test-search-page-a", organizationId: orgId, rank: "a0", title: "Roadmap 2027" },
+        { id: "test-search-page-b", organizationId: orgId, rank: "a0", title: "Old roadmap", archivedAt: new Date() },
+        { id: "test-search-page-c", organizationId: orgId, rank: "a0", title: "Secret roadmap" },
+        { id: "test-search-page-d", organizationId: orgId, rank: "a0", title: "Roadmap template", type: "template" },
+        { id: "test-search-page-e", organizationId: orgId, rank: "a0", title: "Team roadmap", teamId },
+      ]);
+      // Restricted to someone else: the caller (a plain member) can't view it.
+      await admin.insert(schema.pagePermission).values({ id: id("pp"), pageId: "test-search-page-c", subjectType: "user", subjectId: otherUserId, role: "view" });
+
+      const hits = await withAuthorizedTenant(ctx, (tx) => searchPages(tx, ctx, "roadmap"));
+      expect(hits.map((p) => p.id).sort()).toEqual(["test-search-page-a", "test-search-page-d", "test-search-page-e"]);
+      expect(Object.keys(hits[0]!).sort()).toEqual(["icon", "id", "title"]);
+
+      const excluded = await withAuthorizedTenant(ctx, (tx) => searchPages(tx, ctx, "roadmap", { excludePageId: "test-search-page-a" }));
+      expect(excluded.map((p) => p.id).sort()).toEqual(["test-search-page-d", "test-search-page-e"]);
+    });
+  });
+
   describe("resolveIssueRef", () => {
     const ctx = { userId, organizationId: orgId };
 

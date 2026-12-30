@@ -30,7 +30,8 @@ import { mermaidCodeBlockSpec } from "./mermaid-code-block";
 import { mentionInlineSpec } from "./MentionInlineContent";
 import { issueMentionInlineSpec } from "@/components/shared/IssueMentionInlineContent";
 import { userMentionInlineSpec } from "@/components/shared/UserMentionInlineContent";
-import { resolveIssueRefFn, searchWorkspaceFn } from "@/lib/server-fns/search";
+import { resolveIssueRefFn } from "@/lib/server-fns/search";
+import { useMentionMenu } from "@/components/shared/useMentionMenu";
 import { parseIssueUrl } from "@/lib/issue-link";
 import { handleImagePaste, reportingUpload, uploadPageImage } from "@/lib/editor-image-upload";
 import { useToast } from "@kompast/ui/Toast";
@@ -236,6 +237,27 @@ function CollabEditor({
     [provider, locale],
   );
 
+  const mentionItems = useMentionMenu({
+    editor,
+    extraScopes: ["pages", "issues"],
+    excludePageId: pageId,
+    onPickPerson: (p) => {
+      editor.insertInlineContent([{ type: "userMention", props: { userId: p.id, name: p.name } }, " "] as any);
+      // Fire-and-forget: a failed notification must not block typing. Core re-checks visibility.
+      notifyPageMentionFn({ data: { pageId, userId: p.id } }).catch(() => {});
+    },
+    onPickIssue: (i) => {
+      editor.insertInlineContent(
+        [{ type: "issueMention", props: { issueId: i.id, projectKey: i.projectKey, keySeq: String(i.keySeq), teamId: i.teamId ?? "", title: i.title } }, " "] as any,
+      );
+    },
+    onPickPage: (p) => {
+      editor.insertInlineContent([{ type: "mention", props: { pageId: p.id, title: p.title || t("untitled"), icon: p.icon ?? "" } }, " "] as any);
+      linkPageMentionFn({ data: { fromPageId: pageId, toPageId: p.id } });
+    },
+    pageIcon: (p) => <PageIcon icon={p.icon} size={16} />,
+  });
+
   useEffect(() => {
     onEditorReady?.(editor as unknown as DocEditorHandle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -346,53 +368,7 @@ function CollabEditor({
             )
           }
         />
-        <SuggestionMenuController
-          triggerCharacter="@"
-          getItems={async (query) => {
-            // People and issues first (once the query is 2+ characters, like LiteEditor), then pages.
-            const found = query.trim().length >= 2 ? await searchWorkspaceFn({ data: query }) : { people: [], issues: [] };
-            const people = found.people.map((p) => ({
-                    title: p.name,
-                    subtext: p.email,
-                    group: tCommon("mentionGroupPeople"),
-                    onItemClick: () => {
-                      editor.insertInlineContent([{ type: "userMention", props: { userId: p.id, name: p.name } }, " "] as any);
-                      // Fire-and-forget: a failed notification must not block typing. Core re-checks visibility.
-                      notifyPageMentionFn({ data: { pageId, userId: p.id } }).catch(() => {});
-                    },
-                  }));
-            const issues = found.issues.map((i) => ({
-              title: `${i.projectKey}-${i.keySeq}`,
-              subtext: i.title,
-              group: tCommon("mentionGroupIssues"),
-              onItemClick: () => {
-                editor.insertInlineContent(
-                  [{ type: "issueMention", props: { issueId: i.id, projectKey: i.projectKey, keySeq: String(i.keySeq), teamId: i.teamId ?? "", title: i.title } }, " "] as any,
-                );
-              },
-            }));
-
-            const { pages } = await listPageTreeFn();
-            const lower = query.toLowerCase();
-            const pageItems = pages
-              .filter((p) => p.id !== pageId && (p.title || t("untitled")).toLowerCase().includes(lower))
-              .slice(0, 8)
-              .map((p) => ({
-                title: p.title || t("untitled"),
-                subtext: undefined,
-                icon: <PageIcon icon={p.icon} size={16} type={p.type} />,
-                group: tCommon("mentionGroupPages"),
-                onItemClick: () => {
-                  editor.insertInlineContent([
-                    { type: "mention", props: { pageId: p.id, title: p.title || t("untitled"), icon: p.icon ?? "" } },
-                    " ",
-                  ] as any);
-                  linkPageMentionFn({ data: { fromPageId: pageId, toPageId: p.id } });
-                },
-              }));
-            return [...people, ...issues, ...pageItems];
-          }}
-        />
+        <SuggestionMenuController triggerCharacter="@" getItems={mentionItems} />
       </BlockNoteView>
       <AiSelectionDialog editor={editor as never} capture={aiCapture} onClose={() => setAiCapture(null)} />
       <DatabaseViewPickerDialog
