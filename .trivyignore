@@ -1,0 +1,11 @@
+# Release image scan (Trivy) exceptions. Keep in step with package.json's
+# pnpm.auditConfig.ignoreGhsas, and remove an entry once a fix can be installed.
+
+# domutils (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr): fixed only in domutils
+# 4.1, but html-to-text (via @react-email/render, worker + web) pins
+# htmlparser2 ^10 -> domutils ^3, which has no patched release. Forcing 4.x is
+# unsafe (ESM-only, needs domhandler 6). Only our own rendered email HTML is
+# parsed, and getFeed is never called. Remove once html-to-text moves to
+# htmlparser2 12.
+CVE-2026-145164
+CVE-2026-145165
