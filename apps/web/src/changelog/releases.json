@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-30",
+    "items": [
+      {
+        "kind": "improved",
+        "text": {
+          "en": "Typing @ in docs and comments is fast again on large workspaces: it now finds people as you type, from the first letter.",
+          "id": "Mengetik @ di dokumen dan komentar kini cepat lagi di workspace besar: orang langsung dicari sejak huruf pertama.",
+          "zh-Hant": "在大型工作區中，於文件和留言輸入 @ 又恢復流暢：從第一個字開始就會即時搜尋成員。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "The @ menu has Docs and Issues categories: pick one to search only docs or only issues, keeping what you already typed.",
+          "id": "Menu @ kini punya kategori Dokumen dan Issue: pilih salah satu untuk mencari hanya dokumen atau hanya issue, tanpa kehilangan yang sudah diketik.",
+          "zh-Hant": "@ 選單新增「文件」與「議題」分類：選擇其中一個即可只搜尋文件或議題，已輸入的文字也會保留。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "People search ranks names that start with what you typed first, and also matches the first part of someone's email address.",
+          "id": "Pencarian orang kini mengutamakan nama yang diawali teks yang Anda ketik, dan juga mencocokkan bagian awal alamat email.",
+          "zh-Hant": "搜尋成員時，會優先顯示開頭符合輸入內容的名稱，也能比對電子郵件地址 @ 前的部分。"
+        }
+      }
+    ],
+    "maintenance": 1
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-18",
     "items": [
