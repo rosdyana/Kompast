@@ -43,7 +43,8 @@ export interface NotionRelinkRunView {
   counts: NotionRelinkCounts | null;
   /** One entry per page with links left on Notion: which page, and the Notion URLs. Capped. */
   notes: { page: string; pageId: string; error: string }[];
-  errors: { page?: string; error: string }[];
+  /** Pages collab refused or failed to edit (left as they were), or the run's own failure (no page). Capped. */
+  errors: { page?: string; pageId?: string; error: string }[];
   createdAt: string;
   completedAt: string | null;
 }

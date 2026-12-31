@@ -14,7 +14,7 @@ import {
 } from "@kompast/core";
 import { id } from "@kompast/core/ids";
 import { blocksToYDocState, yDocStateToBlocks } from "@kompast/editor";
-import { runNotionRelinkTick, type NotionRelinkRunnerDeps } from "../notion-relink/runner";
+import { CollabRelinkError, runNotionRelinkTick, type NotionRelinkRunnerDeps } from "../notion-relink/runner";
 
 /**
  * "Fix links to Notion" end to end on real Postgres: request, claim, scan,
@@ -26,6 +26,7 @@ import { runNotionRelinkTick, type NotionRelinkRunnerDeps } from "../notion-reli
 const orgId = "test-notion-relink-org";
 const adminId = "test-notion-relink-admin";
 const memberId = "test-notion-relink-member";
+const teamAdminId = "test-notion-relink-team-admin"; // a second team admin: not the person whose import made the pages
 const teamId = "test-notion-relink-team";
 const ctx: AuthContext = { userId: adminId, organizationId: orgId };
 const memberCtx: AuthContext = { userId: memberId, organizationId: orgId };
@@ -50,7 +51,7 @@ describe("Notion relink runner (real Postgres)", () => {
     await admin.delete(schema.page).where(eq(schema.page.organizationId, orgId));
     await admin.delete(schema.team).where(eq(schema.team.organizationId, orgId));
     await admin.delete(schema.member).where(eq(schema.member.organizationId, orgId));
-    await admin.delete(schema.user).where(inArray(schema.user.id, [adminId, memberId]));
+    await admin.delete(schema.user).where(inArray(schema.user.id, [adminId, memberId, teamAdminId]));
     await admin.delete(schema.organization).where(eq(schema.organization.id, orgId));
   }
 
@@ -72,13 +73,18 @@ describe("Notion relink runner (real Postgres)", () => {
     await admin.insert(schema.user).values([
       { id: adminId, name: "Admin", email: "relink-admin@example.test" },
       { id: memberId, name: "Member", email: "relink-member@example.test" },
+      { id: teamAdminId, name: "Team admin", email: "relink-team-admin@example.test" },
     ]);
     await admin.insert(schema.member).values([
       { id: id("mem"), organizationId: orgId, userId: adminId, role: "admin" },
       { id: id("mem"), organizationId: orgId, userId: memberId, role: "member" },
+      { id: id("mem"), organizationId: orgId, userId: teamAdminId, role: "member" },
     ]);
     await admin.insert(schema.team).values({ id: teamId, organizationId: orgId, name: "Relink Team" });
-    await admin.insert(schema.teamMember).values({ id: `tmem-${teamId}-${adminId}`, teamId, userId: adminId, membershipKey: `${teamId}:${adminId}`, role: "admin" });
+    await admin.insert(schema.teamMember).values([
+      { id: `tmem-${teamId}-${adminId}`, teamId, userId: adminId, membershipKey: `${teamId}:${adminId}`, role: "admin" },
+      { id: `tmem-${teamId}-${teamAdminId}`, teamId, userId: teamAdminId, membershipKey: `${teamId}:${teamAdminId}`, role: "admin" },
+    ]);
 
     await addPage("relink-guide", "Engineering Guideline");
     await addPage("relink-zipped", "Automation List");
@@ -170,10 +176,11 @@ describe("Notion relink runner (real Postgres)", () => {
     expect(applied).toEqual(["relink-hub"]);
   });
 
-  it("resolves a team page's link to the copy imported into that team", async () => {
-    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => requestNotionRelink(tx, ctx, { team: teamId }));
+  it("resolves a team page's link to the copy imported into that team, for a team admin who didn't run the import", async () => {
+    const teamAdminCtx: AuthContext = { userId: teamAdminId, organizationId: orgId };
+    const { importRunId } = await withAuthorizedTenant(teamAdminCtx, (tx) => requestNotionRelink(tx, teamAdminCtx, { team: teamId }));
     await runNotionRelinkTick(deps({}, [importRunId]));
-    const run = await withAuthorizedTenant(ctx, (tx) => getNotionRelinkRun(tx, importRunId));
+    const run = await withAuthorizedTenant(teamAdminCtx, (tx) => getNotionRelinkRun(tx, importRunId));
     expect(run.counts).toMatchObject({ pagesScanned: 2, pagesChanged: 1, linksReplaced: 1, linksLeft: 0 });
     expect((await contentOf("relink-team-page"))[0]).toMatchObject({ type: "mention", props: { pageId: "relink-team-copy" } });
   });
@@ -207,5 +214,49 @@ describe("Notion relink runner (real Postgres)", () => {
     expect(run.status).toBe("failed");
     expect(run.errors[0]!.error).toMatch(/collaboration server/);
     expect((await contentOf("relink-hub")).filter((n) => n.type === "mention")).toHaveLength(0);
+  });
+
+  it("writes the backlink when collab made the edit but the answer was lost, and the retry finds nothing left", async () => {
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => requestNotionRelink(tx, ctx, "workspace"));
+    let calls = 0;
+    await runNotionRelinkTick(
+      deps(
+        {
+          applyRelink: async (input) => {
+            calls++;
+            const result = await applyInProcess(input);
+            if (calls === 1) throw new Error("The operation was aborted due to timeout");
+            return result;
+          },
+        },
+        [importRunId],
+      ),
+    );
+    const run = await withAuthorizedTenant(ctx, (tx) => getNotionRelinkRun(tx, importRunId));
+    expect(run.status).toBe("completed");
+    expect((await contentOf("relink-hub")).filter((n) => n.type === "mention")).toHaveLength(2);
+    const links = await admin.select().from(schema.link).where(and(eq(schema.link.fromId, "relink-hub"), eq(schema.link.kind, "mention")));
+    expect(links.map((l) => l.toId).sort()).toEqual(["relink-guide", "relink-zipped"]);
+  });
+
+  it("reports a page collab keeps failing on and still fixes the other pages", async () => {
+    await addPage("relink-second", "Second", {}, [{ type: "paragraph", content: [link(`https://www.notion.so/${hex(GUIDE)}`, "guide")] }]);
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => requestNotionRelink(tx, ctx, "workspace"));
+    await runNotionRelinkTick(
+      deps(
+        {
+          applyRelink: async (input) => {
+            if (input.pageId === "relink-hub") throw new CollabRelinkError(500, "Relink failed");
+            return applyInProcess(input);
+          },
+        },
+        [importRunId],
+      ),
+    );
+    const run = await withAuthorizedTenant(ctx, (tx) => getNotionRelinkRun(tx, importRunId));
+    expect(run.status).toBe("completed");
+    expect(run.errors).toEqual([{ page: "Tech space", pageId: "relink-hub", error: "Links not changed: Relink failed (500)" }]);
+    expect(run.counts).toMatchObject({ pagesChanged: 1, linksReplaced: 1 });
+    expect((await contentOf("relink-second"))[0]).toMatchObject({ type: "mention", props: { pageId: "relink-guide" } });
   });
 });

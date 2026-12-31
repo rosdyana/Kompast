@@ -215,6 +215,7 @@
     "left": "Link yang tetap ke Notion (halamannya belum ada di Kompast): {{count}}",
     "notEditable": "Halaman berisi link yang tidak bisa kamu edit, dibiarkan: {{count}}",
     "leftHeading": "Masih menuju Notion. Impor halaman-halaman ini, lalu jalankan lagi:",
+    "errorsHeading": "Halaman yang tidak bisa diubah (dibiarkan seperti semula):",
     "failed": "Gagal memperbaiki link: {{message}}"
   },
   "notionMigration": {
@@ -334,6 +335,8 @@
       "moreProblems": "…dan {{count}} lainnya, tidak ditampilkan di sini.",
       "open": "Buka halaman yang diimpor",
       "importMore": "Impor halaman lain",
+      "repair": "Perbaiki",
+      "repairHint": "Ada sub-halaman yang hilang, atau link yang masih ke Notion? Perbaiki menjalankan impor ini lagi dengan halaman yang sama: menambah yang belum ada, membiarkan halaman yang sudah ada, lalu memperbaiki link-nya.",
       "openDocs": "Ke Dokumen",
       "retry": "Coba lagi",
       "updateToken": "Perbarui rahasia",

@@ -148,12 +148,25 @@ async function processRun(deps: NotionRelinkRunnerDeps, run: ClaimedNotionRelink
     });
   }
 
+  const errors: { page: string; pageId: string; error: string }[] = [];
   for (const edit of edits) {
-    const result = await applyWithRetry(deps, { pageId: edit.pageId, userId: ctx.userId, organizationId: ctx.organizationId, targets: Object.fromEntries(edit.targets) });
-    if (result.replaced === 0) continue;
-    counts.pagesChanged++;
-    counts.linksReplaced += result.replaced;
-    // Backlinks for the new mentions, the same `link` rows the editor writes when a mention is inserted.
+    let result: { replaced: number; mentionedPageIds: string[] };
+    try {
+      result = await applyWithRetry(deps, { pageId: edit.pageId, userId: ctx.userId, organizationId: ctx.organizationId, targets: Object.fromEntries(edit.targets) });
+    } catch (err) {
+      // Collab answered but refused or failed this one page: report it and go on, so one bad page can't block the space.
+      // Not reaching collab at all (network, timeout) still fails the run, in applyWithRetry.
+      if (!(err instanceof CollabRelinkError)) throw err;
+      if (errors.length < NOTE_LIMIT) errors.push({ page: edit.title, pageId: edit.pageId, error: `Links not changed: ${err.message} (${err.status})` });
+      continue;
+    }
+    if (result.replaced > 0) {
+      counts.pagesChanged++;
+      counts.linksReplaced += result.replaced;
+    }
+    // Backlinks for the mentions, the same `link` rows the editor writes when a mention is inserted. Written whenever the
+    // doc now mentions a target, not only when this call replaced something: a call that timed out after collab made
+    // the edit is retried, and the retry finds nothing left to replace.
     const wanted = new Set([...edit.targets.values()].map((t) => t.pageId));
     const mentioned = result.mentionedPageIds.filter((pageId) => wanted.has(pageId));
     if (mentioned.length > 0) {
@@ -165,9 +178,14 @@ async function processRun(deps: NotionRelinkRunnerDeps, run: ClaimedNotionRelink
     }
   }
 
-  await deps.withTenantAs(ctx, (tx) => completeImportRun(tx, run.id, counts as unknown as Json, [] as unknown as Json, notes as unknown as Json));
+  await deps.withTenantAs(ctx, (tx) => completeImportRun(tx, run.id, counts as unknown as Json, errors as unknown as Json, notes as unknown as Json));
 }
 
+/**
+ * Calls collab for one page, retrying what may pass on a second try (a 5xx, a dropped connection, a timeout). A page
+ * that went away since the scan (404) is skipped. Another 4xx, or a 5xx that persists, throws CollabRelinkError for the
+ * caller to report on that page. Not reaching collab at all, after the retries, throws a plain Error that fails the run.
+ */
 async function applyWithRetry(deps: NotionRelinkRunnerDeps, input: NotionRelinkApplyInput) {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let lastError: unknown;
@@ -175,15 +193,15 @@ async function applyWithRetry(deps: NotionRelinkRunnerDeps, input: NotionRelinkA
     try {
       return await deps.applyRelink(input);
     } catch (err) {
-      // A page that went away between the scan and the edit is skipped, not retried.
       if (err instanceof CollabRelinkError && err.status === 404) return { replaced: 0, mentionedPageIds: [] };
       if (err instanceof CollabRelinkError && err.status < 500) throw err;
       lastError = err;
       if (attempt < APPLY_ATTEMPTS) await sleep(attempt * 2000);
     }
   }
+  if (lastError instanceof CollabRelinkError) throw lastError;
   const detail = lastError instanceof Error ? lastError.message : String(lastError);
-  throw new Error(`Couldn't reach the collaboration server to edit the pages (${detail}). Nothing after that point was changed; run it again once collab is up.`);
+  throw new Error(`Couldn't reach the collaboration server to edit the pages (${detail}). Pages before that point were changed; run it again once collab is up.`);
 }
 
 /** A non-2xx answer from collab's relink route. */

@@ -215,6 +215,7 @@
     "left": "仍指向 Notion 的連結（頁面尚未匯入 Kompast）：{{count}} 個",
     "notEditable": "含有連結但你無法編輯的頁面，未變更：{{count}} 個",
     "leftHeading": "仍指向 Notion。匯入這些頁面後，再執行一次：",
+    "errorsHeading": "無法修改的頁面（維持原樣）：",
     "failed": "修正連結失敗：{{message}}"
   },
   "notionMigration": {
@@ -334,6 +335,8 @@
       "moreProblems": "…另有 {{count}} 項未列出。",
       "open": "開啟已匯入的頁面",
       "importMore": "匯入更多頁面",
+      "repair": "修復",
+      "repairHint": "子頁面缺漏，或連結仍指向 Notion？修復會以相同頁面再次執行此匯入：補上缺少的頁面，保留既有頁面不變，再修正連結。",
       "openDocs": "前往文件",
       "retry": "重試",
       "updateToken": "更新密鑰",

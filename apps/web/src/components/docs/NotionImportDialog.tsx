@@ -128,7 +128,10 @@ export function NotionImportDialog({
     const poll = () =>
       getNotionRelinkRunFn({ data: { id: relinkRunId } }).then(
         (run) => {
-          if (!cancelled) setRelinkRun(run);
+          if (cancelled) return;
+          // A poll that failed once (a network blip) shouldn't hide the report once a later one gets through.
+          setError(null);
+          setRelinkRun(run);
         },
         (err) => {
           if (!cancelled) setError(t("notionRelink.failed", { message: err instanceof Error ? err.message : String(err) }));
@@ -379,6 +382,19 @@ function RelinkProgress({ run, error, onOpenPage }: { run: NotionRelinkRunView |
       <p>{t("notionRelink.replaced", { count: counts?.linksReplaced ?? 0, pages: counts?.pagesChanged ?? 0 })}</p>
       {(counts?.linksLeft ?? 0) > 0 && <p>{t("notionRelink.left", { count: counts?.linksLeft ?? 0 })}</p>}
       {(counts?.pagesNotEditable ?? 0) > 0 && <p>{t("notionRelink.notEditable", { count: counts?.pagesNotEditable ?? 0 })}</p>}
+      {run.errors.length > 0 && (
+        <div className="mt-2 rounded-[6px] bg-danger-soft px-3 py-2 text-[13px] text-danger">
+          <p className="font-medium">{t("notionRelink.errorsHeading")}</p>
+          <ul className="mt-1 max-h-32 list-disc overflow-auto pl-5">
+            {run.errors.map((e) => (
+              <li key={`${e.pageId ?? ""}:${e.error}`} className="break-words">
+                {e.page ? `${e.page}: ` : ""}
+                {e.error}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {run.notes.length > 0 && (
         <div className="mt-2 rounded-[6px] bg-surface-2 px-3 py-2 text-[13px]">
           <p className="font-medium text-text">{t("notionRelink.leftHeading")}</p>

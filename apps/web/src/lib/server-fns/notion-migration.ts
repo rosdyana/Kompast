@@ -12,6 +12,7 @@ import {
   requestNotionDiscovery,
   requestNotionRelink,
   resolveExternalRef,
+  rerunNotionMigration,
   retryNotionMigration,
   saveNotionSelection,
   startNotionMigrationRun,
@@ -164,6 +165,14 @@ export const startNotionMigrationFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
     return withAuthorizedTenant(ctx, (tx) => startNotionMigrationRun(tx, ctx, data.id));
+  });
+
+/** Runs a finished migration again with its saved selection: imports what's missing and fixes the links (rerunNotionMigration). */
+export const rerunNotionMigrationFn = createServerFn({ method: "POST" })
+  .validator(idSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, data.id));
   });
 
 /** Retries a failed migration. The token is kept, so no re-entry is needed. */

@@ -216,6 +216,7 @@
     "left": "Links left on Notion (the page isn't in Kompast yet): {{count}}",
     "notEditable": "Pages with links you can't edit, left alone: {{count}}",
     "leftHeading": "Still linking to Notion. Import these pages, then run this again:",
+    "errorsHeading": "Pages that couldn't be changed (left as they were):",
     "failed": "Fixing links failed: {{message}}"
   },
   "notionMigration": {
@@ -335,6 +336,8 @@
       "moreProblems": "…and {{count}} more, not listed here.",
       "open": "Open imported page",
       "importMore": "Import more pages",
+      "repair": "Repair",
+      "repairHint": "Missing sub-pages, or links still pointing at Notion? Repair runs this import again with the same pages: it adds what's missing, leaves existing pages as they are, then fixes the links.",
       "openDocs": "Go to Docs",
       "retry": "Retry",
       "updateToken": "Update token",

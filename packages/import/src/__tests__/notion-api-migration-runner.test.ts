@@ -2,14 +2,21 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { adminDb as admin, and, eq, inArray, schema } from "@kompast/db";
 import {
   createNotionMigration,
+  DOC_FRAGMENT,
   getNotionMigration,
+  pageMentionIds,
+  relinkNotionLinks,
+  rerunNotionMigration,
   requestNotionDiscovery,
   saveNotionSelection,
   startNotionMigrationRun,
   withAuthorizedTenant,
   type AuthContext,
   type NotionMigrationPublic,
+  type RelinkTarget,
 } from "@kompast/core";
+import * as Y from "yjs";
+import { runNotionRelinkTick } from "../notion-relink/runner";
 import { id } from "@kompast/core/ids";
 import { blocksToYDocState, yDocStateToBlocks } from "@kompast/editor";
 import { runNotionMigrationTick, type NotionMigrationCursor, type NotionMigrationRunnerDeps } from "../notion-api/migration-runner";
@@ -891,6 +898,120 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
     const [doc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pages.get("Everyone")!.id));
     const nodes = yDocStateToBlocks(doc!.state).flatMap((b: any) => b.content);
     expect(nodes[0]).toMatchObject({ type: "link", href: `https://www.notion.so/${OLDER.replace(/-/g, "")}` });
+  });
+
+  // ── repair: run a finished migration again ──────────────────────────────────
+
+  /** The pages a run imported before the sub-page fix: the hub exists, its sub-pages don't, and its body links to Notion. */
+  async function breakLikeBeforeTheFix(hubId: string) {
+    const gone = await admin.select({ id: schema.page.id }).from(schema.page).where(and(eq(schema.page.organizationId, orgId), inArray(schema.page.title, ["Engineering guide", "Install ADB", "Pocket", "First row"])));
+    const goneIds = gone.map((p) => p.id);
+    await admin.delete(schema.externalRef).where(inArray(schema.externalRef.entityId, goneIds));
+    await admin.delete(schema.link).where(inArray(schema.link.toId, goneIds));
+    await admin.delete(schema.page).where(inArray(schema.page.id, goneIds));
+    await admin
+      .update(schema.ydocState)
+      .set({
+        state: Buffer.from(
+          blocksToYDocState([
+            { type: "paragraph", content: [{ type: "link", href: `https://www.notion.so/${GUIDE.replace(/-/g, "")}`, content: [{ type: "text", text: "Engineering guide", styles: {} }] }] },
+            { type: "paragraph", content: [{ type: "text", text: "Kept from before", styles: {} }] },
+          ]),
+        ),
+      })
+      .where(eq(schema.ydocState.pageId, hubId));
+  }
+
+  /** collab's edit, applied to the stored state (the collab route is tested in apps/collab). */
+  const applyInProcess = async ({ pageId, targets }: { pageId: string; targets: Record<string, RelinkTarget> }) => {
+    const [row] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pageId));
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, row!.state);
+    let replaced = 0;
+    doc.transact(() => {
+      replaced = relinkNotionLinks(doc.getXmlFragment(DOC_FRAGMENT), new Map(Object.entries(targets)));
+    });
+    await admin.update(schema.ydocState).set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)) }).where(eq(schema.ydocState.pageId, pageId));
+    return { replaced, mentionedPageIds: pageMentionIds(doc.getXmlFragment(DOC_FRAGMENT)) };
+  };
+
+  it("repairs an import made before the fix: runs again with the same pages, adds the missing sub-pages, and relinks", async () => {
+    const selection = { roots: [{ notionId: HUB, title: "Tech space", target: "workspace" }] };
+    const migrationId = await connect();
+    await runMigration(migrationId, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), selection);
+    const hubId = (await pagesByTitle()).get("Tech space")!.id;
+    await breakLikeBeforeTheFix(hubId);
+    await admin.delete(schema.importRun).where(eq(schema.importRun.organizationId, orgId));
+
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId));
+    await tickUntil(migrationId, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), (m) => m.state === "done" || m.state === "failed");
+    expect((await current(migrationId)).state).toBe("done");
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.counts).toMatchObject({ planned: 5, created: 4, skipped: 1 });
+
+    const pages = await pagesByTitle();
+    expect(pages.get("Tech space")!.id).toBe(hubId);
+    expect(pages.get("Engineering guide")!.parentPageId).toBe(hubId);
+    expect(pages.get("Install ADB")!.parentPageId).toBe(pages.get("Engineering guide")!.id);
+
+    // The skipped hub's content wasn't rewritten by the import; the relink the run queued fixes its link.
+    const relink = (await admin.select().from(schema.importRun).where(eq(schema.importRun.organizationId, orgId))).find((r) => (r.config as { via?: string }).via === "relink")!;
+    await runNotionRelinkTick({ adminDb: admin, withTenantAs: withAuthorizedTenant, applyRelink: applyInProcess, onlyIds: [relink.id] });
+    const [hubDoc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, hubId));
+    const blocks = yDocStateToBlocks(hubDoc!.state);
+    expect(blocks[0].content[0]).toMatchObject({ type: "mention", props: { pageId: pages.get("Engineering guide")!.id } });
+    expect(blocks[1].content[0].text).toBe("Kept from before");
+
+    // Only a finished migration runs again.
+    await expect(withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId))).resolves.toBeTruthy();
+    await expect(withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId))).rejects.toThrow(/finished/);
+  });
+
+  it("reports a skipped page whose sub-pages couldn't be listed, instead of finishing quietly without them", async () => {
+    const selection = { roots: [{ notionId: HUB, title: "Tech space", target: "workspace" }] };
+    const migrationId = await connect();
+    await runMigration(migrationId, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), selection);
+    const hubId = (await pagesByTitle()).get("Tech space")!.id;
+    await breakLikeBeforeTheFix(hubId);
+
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId));
+    const failing = fakeNotion(unlistedFixture(), { token: TOKEN, failures: { [`GET /v1/blocks/${HUB}/children`]: { status: 500, remaining: Infinity } } });
+    await tickUntil(migrationId, deps(failing), (m) => m.state === "done" || m.state === "failed");
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.errors).toEqual([expect.objectContaining({ page: "Tech space", error: expect.stringContaining("Sub-pages not checked") })]);
+    expect((await pagesByTitle()).has("Engineering guide")).toBe(false);
+  });
+
+  it("lets another team admin re-run an import into the same team without duplicating it", async () => {
+    const otherAdminId = "test-notion-api-other-admin";
+    userIds.push(otherAdminId);
+    await admin.insert(schema.user).values({ id: otherAdminId, name: "Other admin", email: "notion-api-other@example.test" });
+    await admin.insert(schema.member).values({ id: id("mem"), organizationId: orgId, userId: otherAdminId, role: "member" });
+    await admin.insert(schema.teamMember).values({ id: `tmem-${teamId}-${otherAdminId}`, teamId, userId: otherAdminId, membershipKey: `${teamId}:${otherAdminId}`, role: "admin" });
+    const otherCtx: AuthContext = { userId: otherAdminId, organizationId: orgId };
+    const selection = { roots: [{ notionId: HUB, title: "Tech space", target: { team: teamId } }] };
+
+    const first = await connect();
+    await runMigration(first, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), selection);
+    const before = await admin.select({ id: schema.page.id }).from(schema.page).where(eq(schema.page.organizationId, orgId));
+
+    const { migrationId: second } = await withAuthorizedTenant(otherCtx, (tx) => createNotionMigration(tx, otherCtx, { token: TOKEN, workspaceName: "" }));
+    const d = deps(fakeNotion(unlistedFixture(), { token: TOKEN }));
+    for (let i = 0; i < 50; i++) {
+      const m = await withAuthorizedTenant(otherCtx, (tx) => getNotionMigration(tx, second));
+      if (m!.state === "ready") break;
+      await runNotionMigrationTick(d, m!);
+    }
+    await withAuthorizedTenant(otherCtx, (tx) => saveNotionSelection(tx, otherCtx, second, selection));
+    const { importRunId } = await withAuthorizedTenant(otherCtx, (tx) => startNotionMigrationRun(tx, otherCtx, second));
+    for (let i = 0; i < 100; i++) {
+      const m = await withAuthorizedTenant(otherCtx, (tx) => getNotionMigration(tx, second));
+      if (m!.state === "done" || m!.state === "failed") break;
+      await runNotionMigrationTick(d, m!);
+    }
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.counts).toMatchObject({ planned: 5, created: 0, skipped: 5 });
+    expect(await admin.select({ id: schema.page.id }).from(schema.page).where(eq(schema.page.organizationId, orgId))).toHaveLength(before.length);
   });
 
   // ── inline databases ────────────────────────────────────────────────────────

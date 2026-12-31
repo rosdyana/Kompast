@@ -135,6 +135,8 @@ export interface NotionMigrationCursor {
   queue: NotionQueueItem[];
   contentIndex: number;
   counts: NotionRunCounts;
+  /** Plan phase: items whose sub-pages (or rows) couldn't be listed, with the error. Reported for the ones a run skips. */
+  unread?: Record<string, string>;
   /** Errors for the run report, capped at ERROR_LIMIT. errorCount is the uncapped total. */
   errors: { page: string; error: string }[];
   errorCount: number;
@@ -479,14 +481,18 @@ function discoveredNodesOf(migration: NotionMigrationPublic): NotionNode[] {
 
 /**
  * Runs `load`, and gives nothing when it fails for a reason other than a fatal
- * one. The content phase lists the same things for the same page and reports
- * the failure there, so the plan doesn't record it twice.
+ * one. The failure is kept in `c.unread` for the item: the content phase reads
+ * a created page again and reports its own failure, but a page an earlier run
+ * made is skipped and never read again, so the create phase reports it then
+ * (createItem). Without that, a sub-page list that failed to load on a re-run
+ * would leave the sub-pages missing with nothing in the report.
  */
-async function listedOrNothing<T>(load: () => Promise<T[]>): Promise<T[]> {
+async function listedOrNothing<T>(c: NotionMigrationCursor, itemId: string, load: () => Promise<T[]>): Promise<T[]> {
   try {
     return await load();
   } catch (err) {
     if (fatalMessage(err)) throw err;
+    c.unread = { ...c.unread, [itemId]: errorMessage(err) };
     return [];
   }
 }
@@ -563,7 +569,7 @@ function blockTitleOf(block: NotionBlock): string {
  *     discovered children its blocks didn't list (oldest first)
  * Nothing outside the item's own subtree is read.
  */
-async function expandItem(env: Env, index: PlanIndex, item: PlannedItem, seen: Set<string>): Promise<PlannedItem[]> {
+async function expandItem(env: Env, c: NotionMigrationCursor, index: PlanIndex, item: PlannedItem, seen: Set<string>): Promise<PlannedItem[]> {
   const { client } = env;
   const out: PlannedItem[] = [];
   const add = (child: PlannedItem) => {
@@ -575,7 +581,7 @@ async function expandItem(env: Env, index: PlanIndex, item: PlannedItem, seen: S
   if (item.kind === "database") {
     await refreshDatabaseItem(client, item);
     for (const dataSourceId of item.dataSourceIds ?? []) {
-      const rows = await listedOrNothing(() => allRows(client, dataSourceId));
+      const rows = await listedOrNothing(c, item.id, () => allRows(client, dataSourceId));
       for (const row of rows) {
         const rowId = normalizeNotionId(row.id);
         if (!rowId || row.in_trash || row.archived) continue;
@@ -600,7 +606,7 @@ async function expandItem(env: Env, index: PlanIndex, item: PlannedItem, seen: S
   // shows no children for can still hold child_page blocks (seen with sub-pages laid out in columns): skipping the
   // read dropped those sub-pages from the import and left their links pointing at Notion.
 
-  const blocks = await listedOrNothing(() => subPageBlocks(client, item.id));
+  const blocks = await listedOrNothing(c, item.id, () => subPageBlocks(client, item.id));
   for (const block of blocks) {
     const childId = normalizeNotionId(block.id);
     if (!childId) continue;
@@ -648,7 +654,7 @@ async function planUnit(env: Env, c: NotionMigrationCursor): Promise<UnitOutcome
   const seen = new Set(items.map((item) => item.id));
 
   while (c.walk < items.length) {
-    const found = await expandItem(env, index, items[c.walk]!, seen);
+    const found = await expandItem(env, c, index, items[c.walk]!, seen);
     items.push(...found);
     c.walk++;
     if (items.length > MAX_NOTION_API_PAGES) throw new NotionPlanLimitError(items.length);
@@ -700,6 +706,7 @@ async function createUnit(env: Env, c: NotionMigrationCursor): Promise<UnitOutco
         }));
       c.contentIndex = 0;
       c.items = null;
+      delete c.unread;
       c.phase = "users";
     }
     await writeCursor(tx, env, c);
@@ -716,6 +723,8 @@ async function createItem(tx: Tx, env: Env, c: NotionMigrationCursor, item: Plan
     // Made by an earlier run into this same space, and still there. Left untouched.
     c.pages[item.id] = { pageId: ref.entityId, title, icon: item.icon, created: false };
     c.counts.skipped++;
+    const unread = c.unread?.[item.id];
+    if (unread) pushError(c, title, `Sub-pages not checked, so missing ones weren't imported: ${unread}`);
     return;
   }
   const parent = item.parentId ? c.pages[item.parentId] : undefined;
