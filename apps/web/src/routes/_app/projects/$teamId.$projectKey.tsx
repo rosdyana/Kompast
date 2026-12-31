@@ -171,7 +171,7 @@ function ProjectDocsTab({ projectId }: { projectId: string }) {
   const newPage = () => createPage({ projectId });
 
   return (
-    <div className="mx-auto w-full max-w-[880px] px-4 pb-12 pt-5 sm:px-6">
+    <div className="px-4 pb-12 pt-4 sm:px-6">
       <div className="mb-4 flex items-center gap-3">
         <p className="flex-1 type-small text-text-2">{t("docsTab.subtitle")}</p>
         <Button variant="outline" size="sm" onClick={() => createDatabase({ projectId })}>
