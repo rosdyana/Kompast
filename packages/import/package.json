@@ -17,7 +17,8 @@
     "@kompast/db": "workspace:*",
     "@kompast/env": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "fflate": "^0.8.4"
+    "fflate": "^0.8.4",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@kompast/editor": "workspace:*",

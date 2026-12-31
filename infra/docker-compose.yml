@@ -140,7 +140,10 @@ services:
     platform: linux/amd64
     restart: unless-stopped
     env_file: .env
-    environment: *app-db-env
+    environment:
+      <<: *app-db-env
+      # apps/collab's internal HTTP route, on the compose network (the Notion relink edits live documents there).
+      COLLAB_INTERNAL_URL: http://collab:${COLLAB_INTERNAL_PORT:-1234}
     volumes:
       - ${GCS_CREDENTIALS_HOST_PATH:-./secrets/gcs-service-account.json}:/run/secrets/gcs.json:ro
     security_opt: ["no-new-privileges:true"]

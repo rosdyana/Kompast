@@ -10,6 +10,7 @@ import {
   notionLinkSpaceOf,
   pageImportTargetKey,
   parseNotionSelection,
+  queueNotionRelink,
   rankBetween,
   releaseNotionMigrationLease,
   renewNotionMigrationLease,
@@ -1150,7 +1151,7 @@ async function contentUnit(env: Env, c: NotionMigrationCursor): Promise<UnitOutc
   return { cursor: c, finished: false };
 }
 
-/** Completes the import run and marks the migration done. Its resume cursor is dropped by markNotionMigrationDone. */
+/** Completes the import run, marks the migration done (its resume cursor is dropped by markNotionMigrationDone) and queues the relink of the spaces it imported into. */
 async function finalize(env: Env, c: NotionMigrationCursor): Promise<UnitOutcome> {
   const { deps, migration, ctx } = env;
   const counts = { ...c.counts, errorCount: c.errorCount };
@@ -1160,6 +1161,15 @@ async function finalize(env: Env, c: NotionMigrationCursor): Promise<UnitOutcome
     if (env.lease.lost || !(await markNotionMigrationDone(tx, migration.id, env.lease.owner))) {
       env.lease.lost = true;
       throw new NotionLeaseLostError();
+    }
+    // Fix the links to Notion in every space this run imported into: pages an earlier run made (skipped this time,
+    // their content untouched) can point at pages that only exist now.
+    const seen = new Set<string>();
+    for (const root of parseNotionSelection(migration.selection).roots) {
+      const key = pageImportTargetKey(root.target, migration.createdBy);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await queueNotionRelink(tx, { organizationId: migration.organizationId, userId: migration.createdBy, target: root.target });
     }
   });
   return { cursor: c, finished: true };

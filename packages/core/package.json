@@ -10,6 +10,7 @@
     "./collab-token": "./src/collab-token.ts",
     "./database-view-config": "./src/database-view-config.ts",
     "./ids": "./src/ids.ts",
+    "./notion-relink-doc": "./src/notion-relink-doc.ts",
     "./notion-url": "./src/notion-url.ts",
     "./rag-queue": "./src/rag-queue.ts",
     "./rank": "./src/rank.ts",

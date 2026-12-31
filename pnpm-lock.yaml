@@ -403,6 +403,9 @@ importers:
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
+      yjs:
+        specifier: 13.6.33
+        version: 13.6.33
     devDependencies:
       '@kompast/editor':
         specifier: workspace:*
@@ -3893,11 +3896,6 @@ packages:
 
   lib0@0.2.117:
     resolution: {integrity: sha512-DeXj9X5xDCjgKLU/7RR+/HQEVzuuEUiwldwOGsHK/sfAfELGWEyTcf0x+uOvCvK3O2zPmZePXWL85vtia6GyZw==}
-    engines: {node: '>=16'}
-    hasBin: true
-
-  lib0@0.2.119:
-    resolution: {integrity: sha512-vh+TiejVy8Xm+hCdnRfn9BthGNvNUZdEXltNjVZL3TzRIKP3s1lnQh8pWd/Q0wCgY0FPAGVVjFF4ZiHUV3LFgA==}
     engines: {node: '>=16'}
     hasBin: true
 
@@ -8533,10 +8531,6 @@ snapshots:
     dependencies:
       isomorphic.js: 0.2.5
 
-  lib0@0.2.119:
-    dependencies:
-      isomorphic.js: 0.2.5
-
   lib0@0.2.121:
     dependencies:
       isomorphic.js: 0.2.5
@@ -10225,7 +10219,7 @@ snapshots:
 
   yjs@13.6.33:
     dependencies:
-      lib0: 0.2.119
+      lib0: 0.2.121
 
   yocto-queue@0.1.0: {}
 

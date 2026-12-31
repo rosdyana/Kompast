@@ -5,10 +5,12 @@ import {
   deleteNotionMigration,
   getImportRun,
   getNotionMigration,
+  getNotionRelinkRun,
   listNotionMigrations,
   pageImportTargetKey,
   parseNotionSelection,
   requestNotionDiscovery,
+  requestNotionRelink,
   resolveExternalRef,
   retryNotionMigration,
   saveNotionSelection,
@@ -16,6 +18,7 @@ import {
   updateNotionMigrationToken,
   withAuthorizedTenant,
   type AuthContext,
+  type NotionRelinkRunView,
   NotFoundError,
   UserFacingError,
 } from "@kompast/core";
@@ -216,3 +219,24 @@ export const getNotionImportReportFn = createServerFn({ method: "GET" })
       return { status: run.status, counts, errors, rootPageIds };
     });
   });
+
+/**
+ * "Fix links to Notion" for one docs space: queues the background pass
+ * (packages/core/src/notion-relink.ts) that turns links to imported Notion
+ * pages into mentions. The same permission as importing into that space.
+ */
+export const requestNotionRelinkFn = createServerFn({ method: "POST" })
+  .validator(z.object({ target: selectionTargetSchema }))
+  .handler(async ({ data }): Promise<{ importRunId: string }> => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, (tx) => requestNotionRelink(tx, ctx, data.target));
+  });
+
+/** A relink run's status and report, for the dialog to poll. The caller's own runs only. */
+export const getNotionRelinkRunFn = createServerFn({ method: "GET" })
+  .validator(idSchema)
+  .handler(async ({ data }): Promise<NotionRelinkRunView> => {
+    const ctx = await requireAuthContext();
+    return withAuthorizedTenant(ctx, (tx) => getNotionRelinkRun(tx, data.id));
+  });
+

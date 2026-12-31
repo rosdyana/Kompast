@@ -206,6 +206,18 @@
     "problems": "Some pages had problems:",
     "open": "Open imported pages"
   },
+  "notionRelink": {
+    "choose": "Fix links to Notion",
+    "chooseHint": "Turn links still pointing at Notion into links to the pages already imported here.",
+    "intro": "Pages that still link to Notion get those links replaced with links to the Kompast pages they were imported as. Only pages imported into the same space, or into Workspace, are linked to. Pages someone has open update as it runs, and each changed page keeps its old version in its history.",
+    "start": "Fix links",
+    "running": "Fixing links… this runs in the background, you can close this dialog.",
+    "replaced": "Links fixed: {{count}}, in {{pages}} pages",
+    "left": "Links left on Notion (the page isn't in Kompast yet): {{count}}",
+    "notEditable": "Pages with links you can't edit, left alone: {{count}}",
+    "leftHeading": "Still linking to Notion. Import these pages, then run this again:",
+    "failed": "Fixing links failed: {{message}}"
+  },
   "notionMigration": {
     "title": "Connect to Notion",
     "subtitle": "Copy pages from your Notion workspace into Kompast.",

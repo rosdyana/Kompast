@@ -12,6 +12,7 @@ import { loadEnv } from "@kompast/env";
 import { verifyCollabToken, type CollabTokenPayload } from "@kompast/core/collab-token";
 import { id } from "@kompast/core/ids";
 import { enqueueReindex } from "@kompast/core/rag-queue";
+import { handleInternalRequest } from "./notion-relink";
 
 /**
  * documentName -> last time a page_version snapshot was written, so
@@ -51,6 +52,11 @@ export function createCollabServer(port: number) {
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       socket.destroy();
       throw null;
+    },
+
+    // Plain HTTP on the same port: only the internal relink route (see notion-relink.ts). Anything else gets Hocuspocus's default reply.
+    async onRequest(data) {
+      await handleInternalRequest(data);
     },
 
     async onAuthenticate(data) {

@@ -831,6 +831,14 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
     const mentioned = nodes.filter((n: any) => n.type === "mention").map((n: any) => n.props.pageId);
     expect(mentioned).toEqual([pages.get("Engineering guide")!.id, pages.get("Pocket")!.id, pages.get("Engineering guide")!.id, pages.get("Pocket")!.id]);
     expect(nodes.some((n: any) => n.type === "link")).toBe(false);
+
+    // The finished run queues "fix links to Notion" for the space it imported into, as its creator.
+    const relinks = (await admin.select().from(schema.importRun).where(eq(schema.importRun.organizationId, orgId))).filter(
+      (r) => (r.config as { via?: string }).via === "relink",
+    );
+    expect(relinks.map((r) => ({ status: r.status, createdBy: r.createdBy, config: r.config }))).toEqual([
+      { status: "pending", createdBy: creatorId, config: { via: "relink", target: "workspace" } },
+    ]);
   });
 
   it("links to a page an earlier migration imported into the same space, though this run didn't plan it", async () => {

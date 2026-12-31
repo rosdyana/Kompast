@@ -205,6 +205,18 @@
     "problems": "Beberapa halaman bermasalah:",
     "open": "Buka halaman yang diimpor"
   },
+  "notionRelink": {
+    "choose": "Perbaiki link ke Notion",
+    "chooseHint": "Ubah link yang masih ke Notion menjadi link ke halaman yang sudah diimpor di sini.",
+    "intro": "Link ke Notion di halaman-halaman akan diganti dengan link ke halaman Kompast hasil impornya. Hanya halaman yang diimpor ke space yang sama, atau ke Workspace, yang dijadikan tujuan. Halaman yang sedang dibuka orang ikut berubah saat proses berjalan, dan setiap halaman yang diubah menyimpan versi lamanya di riwayat.",
+    "start": "Perbaiki link",
+    "running": "Memperbaiki link… proses berjalan di latar belakang, dialog ini boleh ditutup.",
+    "replaced": "Link diperbaiki: {{count}}, di {{pages}} halaman",
+    "left": "Link yang tetap ke Notion (halamannya belum ada di Kompast): {{count}}",
+    "notEditable": "Halaman berisi link yang tidak bisa kamu edit, dibiarkan: {{count}}",
+    "leftHeading": "Masih menuju Notion. Impor halaman-halaman ini, lalu jalankan lagi:",
+    "failed": "Gagal memperbaiki link: {{message}}"
+  },
   "notionMigration": {
     "title": "Hubungkan ke Notion",
     "subtitle": "Salin halaman dari workspace Notion Anda ke Kompast.",

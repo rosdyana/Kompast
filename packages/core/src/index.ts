@@ -87,6 +87,8 @@ export * from "./jira-migration";
 export * from "./notion-migration";
 export * from "./notion-url";
 export * from "./notion-link-resolve";
+export * from "./notion-relink-doc";
+export * from "./notion-relink";
 export * from "./rag";
 export * from "./errors";
 export * from "./issue-query";
