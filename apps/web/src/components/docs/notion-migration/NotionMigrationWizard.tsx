@@ -111,18 +111,20 @@ export function NotionMigrationWizard({ open, onClose, initialTarget, canImportT
   }, [migrationId, refresh, t]);
 
   const state = migration?.state ?? null;
+  // A stopped run's tick may still be working: the state can yet become done or failed, and Delete waits for the lease.
+  const stopping = state === "paused" && migration?.leaseHeld === true;
 
   // Scanning and running happen on the server: poll until they stop.
   useEffect(() => {
-    if (!migrationId || (state !== "discovering" && state !== "running" && state !== "draft")) return;
+    if (!migrationId || (state !== "discovering" && state !== "running" && state !== "draft" && !stopping)) return;
     const handle = window.setInterval(
       () => {
         refresh(migrationId).catch(() => undefined);
       },
-      state === "running" ? POLL_MS.running : POLL_MS.discovering,
+      state === "running" || stopping ? POLL_MS.running : POLL_MS.discovering,
     );
     return () => window.clearInterval(handle);
-  }, [migrationId, state, refresh]);
+  }, [migrationId, state, stopping, refresh]);
 
   // Whenever the server state changes, show the pick step for it (review is only for a ready migration).
   useEffect(() => {

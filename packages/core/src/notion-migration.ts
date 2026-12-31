@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, schema, sql, type Json } from "@kompast/db";
 import type { AnyDb, Tx } from "./types";
 import { id } from "./ids";
 import { decryptSecret, encryptSecret } from "./crypto";
-import { createImportRun, markImportRunRunning, pageImportTargetKey, requirePageImportTarget, type PageImportTarget } from "./import";
+import { createImportRun, failImportRun, getImportRun, markImportRunRunning, pageImportTargetKey, requirePageImportTarget, type PageImportTarget } from "./import";
 import type { AuthContext } from "./permissions";
 
 /**
@@ -24,12 +24,15 @@ export const NOTION_MIGRATION_LEASE_MS = 5 * 60_000;
 
 export type NotionMigrationRow = typeof schema.notionMigration.$inferSelect;
 
-/** A migration row with the encrypted token replaced by a boolean. Every read API returns this shape, never the ciphertext. */
-export type NotionMigrationPublic = Omit<NotionMigrationRow, "tokenEncrypted"> & { hasToken: boolean };
+/**
+ * A migration row with the encrypted token replaced by a boolean. Every read API returns this shape, never the ciphertext.
+ * `leaseHeld` says a worker tick still holds the row, so a paused migration is still stopping.
+ */
+export type NotionMigrationPublic = Omit<NotionMigrationRow, "tokenEncrypted"> & { hasToken: boolean; leaseHeld: boolean };
 
 function toPublic(row: NotionMigrationRow): NotionMigrationPublic {
   const { tokenEncrypted, ...rest } = row;
-  return { ...rest, hasToken: tokenEncrypted !== null };
+  return { ...rest, hasToken: tokenEncrypted !== null, leaseHeld: leaseHeld(row) };
 }
 
 // ── Selection ───────────────────────────────────────────────────────────────
@@ -138,12 +141,14 @@ export async function listNotionMigrations(tx: Tx): Promise<NotionMigrationPubli
 /**
  * Replaces the token (and the workspace name) and queues a new discovery.
  * Refused while a run or a discovery is in progress: the worker holds the
- * old token then, and resetting the state would abandon its run.
+ * old token then, and resetting the state would abandon its run. Refused for
+ * a paused run too, which the reset would also abandon.
  * The saved selection is kept.
  */
 export async function updateNotionMigrationToken(tx: Tx, ctx: AuthContext, migrationId: string, input: { token: string; workspaceName: string }): Promise<void> {
   const row = await loadOwnedRow(tx, ctx, migrationId);
   if (RUNNING_OR_DISCOVERING.has(row.state)) throw new Error(`Cannot change the token while the migration is "${row.state}"`);
+  if (row.state === "paused") throw new Error(`Cannot change the token while the migration is "paused". Resume it or delete it first`);
   const token = input.token.trim();
   if (!token) throw new Error("Enter the Notion integration token");
   await tx
@@ -251,15 +256,63 @@ export async function retryNotionMigration(tx: Tx, ctx: AuthContext, migrationId
   return { state };
 }
 
+/** The row's state right now, for the message of a conditional update that matched nothing. */
+async function currentState(tx: Tx, migrationId: string): Promise<string> {
+  const [row] = await tx.select({ state: schema.notionMigration.state }).from(schema.notionMigration).where(eq(schema.notionMigration.id, migrationId));
+  return row?.state ?? "deleted";
+}
+
+/**
+ * Stops a running migration: state "paused". The worker finishes the unit in
+ * hand and stops at its next lease renewal. Lease, cursor, progress and import
+ * run stay as they are. One conditional update, so it can't overwrite a "done"
+ * or "failed" the worker writes at the same time. Discovery can't be stopped:
+ * it has no resume cursor.
+ */
+export async function pauseNotionMigration(tx: Tx, ctx: AuthContext, migrationId: string): Promise<void> {
+  await loadOwnedRow(tx, ctx, migrationId);
+  const rows = await tx
+    .update(schema.notionMigration)
+    .set({ state: "paused", updatedAt: new Date() })
+    .where(and(eq(schema.notionMigration.id, migrationId), eq(schema.notionMigration.state, "running")))
+    .returning({ id: schema.notionMigration.id });
+  if (rows.length === 0) throw new Error(`Only a running Notion import can be stopped (this one is "${await currentState(tx, migrationId)}")`);
+}
+
+/**
+ * Continues a stopped migration from its saved cursor, in the same import run.
+ * The targets are re-checked, as at the start of a run. The lease is left
+ * alone: the tick that was stopping may still hold it.
+ */
+export async function resumeNotionMigration(tx: Tx, ctx: AuthContext, migrationId: string): Promise<void> {
+  const row = await loadOwnedRow(tx, ctx, migrationId);
+  const refusal = (state: string) => new Error(`Only a stopped Notion import can be resumed (this one is "${state}")`);
+  if (row.state !== "paused") throw refusal(row.state);
+  if (!row.tokenEncrypted) throw new Error("This migration has no Notion token. Enter it again to continue");
+  await requireSelectionTargets(tx, ctx, parseNotionSelection(row.selection));
+  const rows = await tx
+    .update(schema.notionMigration)
+    .set({ state: "running", error: null, updatedAt: new Date() })
+    .where(and(eq(schema.notionMigration.id, migrationId), eq(schema.notionMigration.state, "paused")))
+    .returning({ id: schema.notionMigration.id });
+  if (rows.length === 0) throw refusal(await currentState(tx, migrationId));
+}
+
 /**
  * Deletes the record and its token. Imported pages stay where they are: this
  * only forgets the link back to Notion. Refused while a worker holds a lease
  * on it. An expired lease doesn't count, so a row a crashed worker left
- * behind can still be removed.
+ * behind can still be removed. The import run of a running or paused
+ * migration is marked failed, so it doesn't stay "running" forever.
  */
 export async function deleteNotionMigration(tx: Tx, ctx: AuthContext, migrationId: string): Promise<void> {
   const row = await loadOwnedRow(tx, ctx, migrationId);
   if (RUNNING_OR_DISCOVERING.has(row.state) && leaseHeld(row)) throw new Error(`Cannot delete the migration while it is "${row.state}"`);
+  if (row.state === "paused" && leaseHeld(row)) throw new Error("The import is still stopping. Try again in a moment");
+  if ((row.state === "running" || row.state === "paused") && row.importRunId) {
+    const run = await getImportRun(tx, row.importRunId);
+    if (run && (run.status === "pending" || run.status === "running")) await failImportRun(tx, row.importRunId, "Stopped and deleted before it finished");
+  }
   await tx.delete(schema.notionMigration).where(eq(schema.notionMigration.id, migrationId));
 }
 
@@ -307,14 +360,22 @@ function ownedBy(migrationId: string, owner: string | null) {
     : and(eq(schema.notionMigration.id, migrationId), eq(schema.notionMigration.leaseOwner, owner));
 }
 
-/** Extends the lease. False when `owner` no longer holds it: another tick claimed the row after the lease expired. */
-export async function renewNotionMigrationLease(db: AnyDb, migrationId: string, owner: string | null, leaseMs = NOTION_MIGRATION_LEASE_MS): Promise<boolean> {
+/**
+ * Extends the lease. `held` is false when `owner` no longer holds it: another tick claimed the row after the lease
+ * expired. `state` is the row's state, so a running tick sees it was paused (null when not held).
+ */
+export async function renewNotionMigrationLease(
+  db: AnyDb,
+  migrationId: string,
+  owner: string | null,
+  leaseMs = NOTION_MIGRATION_LEASE_MS,
+): Promise<{ held: boolean; state: NotionMigrationRow["state"] | null }> {
   const rows = await db
     .update(schema.notionMigration)
     .set({ leaseExpiresAt: sql`now() + (${leaseMs}::int * interval '1 millisecond')` })
     .where(ownedBy(migrationId, owner))
-    .returning({ id: schema.notionMigration.id });
-  return rows.length > 0;
+    .returning({ id: schema.notionMigration.id, state: schema.notionMigration.state });
+  return { held: rows.length > 0, state: rows[0]?.state ?? null };
 }
 
 /** Ends the lease, if `owner` still holds it. A tick that lost its lease leaves the newer tick's lease alone. */

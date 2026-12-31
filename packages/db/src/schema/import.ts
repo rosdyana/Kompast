@@ -72,7 +72,7 @@ export const jiraMigration = pgTable(
   ],
 );
 
-export const notionMigrationStates = ["draft", "discovering", "ready", "running", "done", "failed"] as const;
+export const notionMigrationStates = ["draft", "discovering", "ready", "running", "paused", "done", "failed"] as const;
 export type NotionMigrationState = (typeof notionMigrationStates)[number];
 
 /**

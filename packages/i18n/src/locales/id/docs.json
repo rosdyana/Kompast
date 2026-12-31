@@ -256,6 +256,7 @@
       "discovering": "Membaca Notion",
       "ready": "Siap dipilih",
       "running": "Sedang bermigrasi",
+      "paused": "Dihentikan",
       "done": "Selesai",
       "failed": "Gagal"
     },
@@ -314,6 +315,11 @@
     },
     "run": {
       "running": "Migrasi berjalan",
+      "stop": "Hentikan",
+      "stopping": "Menghentikan…",
+      "paused": "Impor dihentikan",
+      "pausedHint": "Progres tetap tersimpan. Lanjutkan akan meneruskan dari posisi terakhir; halaman yang sudah diimpor tidak diubah.",
+      "resume": "Lanjutkan",
       "done": "Migrasi selesai",
       "failed": "Migrasi berhenti",
       "waiting": "Menunggu worker mengambil tugasnya…",
