@@ -81,3 +81,4 @@ export {
 } from "./notion-api/blocks-to-blocknote";
 export { runNotionMigrationTick, type NotionMigrationRunnerDeps, type NotionMigrationCursor, type NotionRunCounts, type NotionQueueItem } from "./notion-api/migration-runner";
 export { normalizeNotionId, notionIdFromUrl } from "./notion-api/util";
+export { runNotionRelinkTick, createCollabRelinkClient, CollabRelinkError, type NotionRelinkRunnerDeps, type NotionRelinkApplyInput } from "./notion-relink/runner";

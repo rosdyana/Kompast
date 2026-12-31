@@ -1,4 +1,4 @@
-import { loadEnv } from "@kompast/env";
+import { collabInternalUrl, loadEnv } from "@kompast/env";
 import { Queue, Worker } from "bullmq";
 import Redis from "ioredis";
 import { adminDb, schema, eq, withTenant } from "@kompast/db";
@@ -23,9 +23,10 @@ import {
   claimNotionMigrations,
   getMaxUploadBytes,
   withAuthorizedTenant,
+  signInternalCollabToken,
 } from "@kompast/core";
 import { createMailer, NotificationEmail, SprintSummaryEmail } from "@kompast/mail";
-import { runJiraMigrationTick, runNotionMigrationTick, startDueJiraAutoSyncs } from "@kompast/import";
+import { createCollabRelinkClient, runJiraMigrationTick, runNotionMigrationTick, runNotionRelinkTick, startDueJiraAutoSyncs } from "@kompast/import";
 import { blocksToYDocState } from "@kompast/editor";
 import { putPageAssetStream } from "@kompast/storage/page-assets";
 
@@ -36,6 +37,7 @@ const MAIL_QUEUE = "mail";
 const REINDEX_QUEUE = "reindex";
 const JIRA_MIGRATION_QUEUE = "jira-migration";
 const NOTION_MIGRATION_QUEUE = "notion-migration";
+const NOTION_RELINK_QUEUE = "notion-relink";
 
 interface NotificationTemplateProps {
   title: string;
@@ -261,6 +263,16 @@ async function processNotionMigrationBatch() {
   }
 }
 
+/**
+ * "Fix links to Notion" runs (packages/core/src/notion-relink.ts), one per job: the edits go through apps/collab's
+ * internal route, so people with a page open see them and keep what they type.
+ */
+const applyNotionRelink = createCollabRelinkClient({ baseUrl: collabInternalUrl(env), signToken: (payload) => signInternalCollabToken(payload) });
+
+async function processNotionRelinkBatch() {
+  await runNotionRelinkTick({ adminDb, withTenantAs: withAuthorizedTenant, applyRelink: applyNotionRelink });
+}
+
 const mailQueue = new Queue(MAIL_QUEUE, { connection });
 const reindexQueue = new Queue(REINDEX_QUEUE, { connection });
 const workflowEventQueue = new Queue("automation-workflow-events", { connection });
@@ -273,6 +285,7 @@ const workflowStepQueue = new Queue("automation-workflow-steps", { connection })
 const workflowScheduleQueue = new Queue("automation-workflow-schedules", { connection });
 const jiraMigrationQueue = new Queue(JIRA_MIGRATION_QUEUE, { connection });
 const notionMigrationQueue = new Queue(NOTION_MIGRATION_QUEUE, { connection });
+const notionRelinkQueue = new Queue(NOTION_RELINK_QUEUE, { connection });
 const mailWorker = new Worker(MAIL_QUEUE, () => processOutboxBatch(), { connection });
 const reindexWorker = new Worker(REINDEX_QUEUE, () => processReindexBatch(), { connection });
 const workflowEventWorker = new Worker("automation-workflow-events", () => processWorkflowEventBatch(), { connection });
@@ -295,6 +308,9 @@ jiraMigrationWorker.on("failed", (job, err) => console.error(`[worker] jira migr
 // Same lock as the JIRA job: a tick stops starting units after its 4-minute budget, so a job can run a few minutes.
 const notionMigrationWorker = new Worker(NOTION_MIGRATION_QUEUE, () => processNotionMigrationBatch(), { connection, lockDuration: JIRA_MIGRATION_LOCK_MS });
 notionMigrationWorker.on("failed", (job, err) => console.error(`[worker] notion migration job ${job?.id} failed:`, err));
+// A relink run edits every page of a space with links to Notion in one job, so it gets the same long lock.
+const notionRelinkWorker = new Worker(NOTION_RELINK_QUEUE, () => processNotionRelinkBatch(), { connection, lockDuration: JIRA_MIGRATION_LOCK_MS });
+notionRelinkWorker.on("failed", (job, err) => console.error(`[worker] notion relink job ${job?.id} failed:`, err));
 
 process.on("SIGTERM", async () => {
   await mailWorker.close();
@@ -304,6 +320,7 @@ process.on("SIGTERM", async () => {
   await workflowScheduleWorker.close();
   await jiraMigrationWorker.close();
   await notionMigrationWorker.close();
+  await notionRelinkWorker.close();
   await mailQueue.close();
   await reindexQueue.close();
   await workflowEventQueue.close();
@@ -311,6 +328,7 @@ process.on("SIGTERM", async () => {
   await workflowScheduleQueue.close();
   await jiraMigrationQueue.close();
   await notionMigrationQueue.close();
+  await notionRelinkQueue.close();
   process.exit(0);
 });
 
@@ -367,8 +385,9 @@ async function main() {
   await ensureScheduler(workflowScheduleQueue, "process-workflow-schedules", 60_000);
   await ensureScheduler(jiraMigrationQueue, "process-jira-migrations", 5_000);
   await ensureScheduler(notionMigrationQueue, "process-notion-migrations", 5_000);
+  await ensureScheduler(notionRelinkQueue, "process-notion-relinks", 5_000);
   // Log the host only: REDIS_URL can carry a password.
-  for (const queue of [mailQueue, reindexQueue, workflowEventQueue, workflowStepQueue, workflowScheduleQueue, jiraMigrationQueue, notionMigrationQueue]) {
+  for (const queue of [mailQueue, reindexQueue, workflowEventQueue, workflowStepQueue, workflowScheduleQueue, jiraMigrationQueue, notionMigrationQueue, notionRelinkQueue]) {
     try {
       await purgeFinishedJobs(queue);
     } catch (err) {

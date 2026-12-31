@@ -2,14 +2,21 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { adminDb as admin, and, eq, inArray, schema } from "@kompast/db";
 import {
   createNotionMigration,
+  DOC_FRAGMENT,
   getNotionMigration,
+  pageMentionIds,
+  relinkNotionLinks,
+  rerunNotionMigration,
   requestNotionDiscovery,
   saveNotionSelection,
   startNotionMigrationRun,
   withAuthorizedTenant,
   type AuthContext,
   type NotionMigrationPublic,
+  type RelinkTarget,
 } from "@kompast/core";
+import * as Y from "yjs";
+import { runNotionRelinkTick } from "../notion-relink/runner";
 import { id } from "@kompast/core/ids";
 import { blocksToYDocState, yDocStateToBlocks } from "@kompast/editor";
 import { runNotionMigrationTick, type NotionMigrationCursor, type NotionMigrationRunnerDeps } from "../notion-api/migration-runner";
@@ -721,9 +728,9 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
     // Nothing outside the selection was read, and the whole workspace isn't searched again.
     expect(fake.calls.some((call) => call.includes(OUT))).toBe(false);
     expect(fake.calls.some((call) => call === "POST /v1/search")).toBe(false);
-    // The selected page's body is read; a leaf page (discovery shows no children under it) is not.
+    // Every planned page's body is read, a leaf included: search doesn't promise to list every sub-page.
     expect(fake.calls).toContain(`GET /v1/blocks/${SEL}/children`);
-    expect(fake.calls.some((call) => call.includes(`/blocks/${FIELD}/`))).toBe(false);
+    expect(fake.calls).toContain(`GET /v1/blocks/${FIELD}/children`);
 
     await tickUntil(migrationId, d, (m) => m.state === "done" || m.state === "failed");
     expect((await current(migrationId)).state).toBe("done");
@@ -749,6 +756,262 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
     const pages = await pagesByTitle();
     expect(pages.get("Field note")).toMatchObject({ teamId: null, parentPageId: pages.get("Selected")!.id });
     expect(await admin.select({ id: schema.page.id }).from(schema.page).where(eq(schema.page.title, "Field note"))).toHaveLength(1);
+  });
+
+  // ── sub-pages search didn't list ────────────────────────────────────────────
+
+  const HUB = "60000000-0000-4000-8000-000000000001"; // "Tech space": the only page search returns
+  const HUB_COLS = "60000000-0000-4000-8000-000000000002"; // a column layout in HUB
+  const HUB_COL = "60000000-0000-4000-8000-000000000003"; // its column
+  const GUIDE = "60000000-0000-4000-8000-000000000004"; // "Engineering guide": a sub-page in the column, missing from search
+  const GUIDE_SUB = "60000000-0000-4000-8000-000000000005"; // "Install ADB": GUIDE's own sub-page, missing from search
+  const POCKET = "60000000-0000-4000-8000-000000000006"; // "Pocket": a sub-database in the column, missing from search
+  const POCKET_DS = "60000000-0000-4000-8000-000000000007";
+  const POCKET_ROW = "60000000-0000-4000-8000-000000000008"; // "First row"
+
+  function unlistedFixture(): FakeNotionData {
+    const hub = pageObj(HUB, "Tech space", WORKSPACE, { created_time: iso("01") });
+    const pocket = {
+      object: "database",
+      id: POCKET,
+      title: [t("Pocket")],
+      parent: { type: "block_id", block_id: HUB_COL },
+      data_sources: [{ id: POCKET_DS, name: "Pocket" }],
+      is_inline: false,
+    } as unknown as NotionDatabase;
+    const row = {
+      object: "page",
+      id: POCKET_ROW,
+      parent: { type: "data_source_id", data_source_id: POCKET_DS, database_id: POCKET },
+      properties: { Name: titleProp("First row"), Kind: { type: "select", select: { name: "Tool" } } },
+      created_time: iso("02"),
+    } as unknown as NotionPage;
+    // A text link the way Notion writes one now: notion.so redirects to app.notion.com, with a slug ending in hex letters ("Facade").
+    const slugLink = `https://app.notion.com/p/Facade-${GUIDE.replace(/-/g, "")}`;
+    return {
+      workspaceName: "Acme HQ",
+      search: [hub],
+      databases: { [POCKET]: pocket },
+      dataSources: { [POCKET_DS]: { object: "data_source", id: POCKET_DS, properties: { Name: { type: "title" }, Kind: { type: "select" } } } },
+      rows: { [POCKET_DS]: [row] },
+      pages: { [POCKET_ROW]: row },
+      children: {
+        [HUB]: [
+          blk("column_list", HUB_COLS, {}, true),
+          blk("paragraph", "60000000-0000-4000-8000-0000000000f1", {
+            rich_text: [t("Read the "), { ...t("guide"), href: slugLink, text: { content: "guide", link: { url: slugLink } } }],
+          }),
+          blk("link_to_page", "60000000-0000-4000-8000-0000000000f2", { type: "database_id", database_id: POCKET }),
+        ],
+        [HUB_COLS]: [blk("column", HUB_COL, {}, true)],
+        [HUB_COL]: [blk("child_page", GUIDE, { title: "Engineering guide" }, true), blk("child_database", POCKET, { title: "Pocket" }, true)],
+        [GUIDE]: [blk("child_page", GUIDE_SUB, { title: "Install ADB" }, true)],
+        [GUIDE_SUB]: [blk("paragraph", "60000000-0000-4000-8000-0000000000f3", { rich_text: [t("adb devices")] })],
+      },
+    };
+  }
+
+  it("imports sub-pages and sub-databases that search didn't list, and links to them in Kompast", async () => {
+    const fake = fakeNotion(unlistedFixture(), { token: TOKEN });
+    const migrationId = await connect();
+    const { importRunId } = await runMigration(migrationId, deps(fake), { roots: [{ notionId: HUB, title: "Tech space", target: "workspace" }] });
+    expect((await current(migrationId)).state).toBe("done");
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.counts).toMatchObject({ planned: 5, created: 5 });
+
+    const pages = await pagesByTitle();
+    const hub = pages.get("Tech space")!;
+    expect(pages.get("Engineering guide")!.parentPageId).toBe(hub.id);
+    expect(pages.get("Install ADB")!.parentPageId).toBe(pages.get("Engineering guide")!.id);
+    expect(pages.get("Pocket")!.parentPageId).toBe(hub.id);
+    expect(pages.get("First row")!.parentPageId).toBe(pages.get("Pocket")!.id);
+
+    // The database discovery never saw gets its columns from its data source.
+    const [pocketDoc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pages.get("Pocket")!.id));
+    const table = yDocStateToBlocks(pocketDoc!.state)[0];
+    expect(table.content.rows[0].cells.map(cellText)).toEqual(["Name", "Kind"]);
+    expect(table.content.rows[1].cells.map(cellText)).toEqual(["First row", "Tool"]);
+
+    // Every reference in the hub is a Kompast mention: the sub-page and sub-database blocks, the slug link and the link to the database.
+    const [hubDoc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, hub.id));
+    const nodes = yDocStateToBlocks(hubDoc!.state).flatMap((b: any) => (Array.isArray(b.content) ? b.content : []));
+    const mentioned = nodes.filter((n: any) => n.type === "mention").map((n: any) => n.props.pageId);
+    expect(mentioned).toEqual([pages.get("Engineering guide")!.id, pages.get("Pocket")!.id, pages.get("Engineering guide")!.id, pages.get("Pocket")!.id]);
+    expect(nodes.some((n: any) => n.type === "link")).toBe(false);
+
+    // The finished run queues "fix links to Notion" for the space it imported into, as its creator.
+    const relinks = (await admin.select().from(schema.importRun).where(eq(schema.importRun.organizationId, orgId))).filter(
+      (r) => (r.config as { via?: string }).via === "relink",
+    );
+    expect(relinks.map((r) => ({ status: r.status, createdBy: r.createdBy, config: r.config }))).toEqual([
+      { status: "pending", createdBy: creatorId, config: { via: "relink", target: "workspace" } },
+    ]);
+  });
+
+  it("links to a page an earlier migration imported into the same space, though this run didn't plan it", async () => {
+    const OLDER = "60000000-0000-4000-8000-0000000000a1"; // imported first, on its own
+    const NEWER = "60000000-0000-4000-8000-0000000000a2"; // imported later; its body mentions OLDER
+    const fixture: FakeNotionData = {
+      workspaceName: "Acme HQ",
+      search: [pageObj(OLDER, "Older page", WORKSPACE, { created_time: iso("01") }), pageObj(NEWER, "Newer page", WORKSPACE, { created_time: iso("02") })],
+      children: {
+        [NEWER]: [
+          blk("paragraph", "60000000-0000-4000-8000-0000000000f4", {
+            rich_text: [{ type: "mention", plain_text: "Older page", mention: { type: "page", page: { id: OLDER } }, annotations: {} }],
+          }),
+        ],
+      },
+    };
+    const first = await connect();
+    await runMigration(first, deps(fakeNotion(fixture, { token: TOKEN })), { roots: [{ notionId: OLDER, title: "Older page", target: "workspace" }] });
+    const second = await connect();
+    await runMigration(second, deps(fakeNotion(fixture, { token: TOKEN })), { roots: [{ notionId: NEWER, title: "Newer page", target: "workspace" }] });
+
+    const pages = await pagesByTitle();
+    const [doc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pages.get("Newer page")!.id));
+    const nodes = yDocStateToBlocks(doc!.state).flatMap((b: any) => b.content);
+    expect(nodes[0]).toMatchObject({ type: "mention", props: { pageId: pages.get("Older page")!.id, title: "Older page" } });
+    const links = await admin.select().from(schema.link).where(eq(schema.link.fromId, pages.get("Newer page")!.id));
+    expect(links.map((l) => l.toId)).toEqual([pages.get("Older page")!.id]);
+  });
+
+  it("doesn't link to a copy imported into another space: the link stays on Notion", async () => {
+    const OLDER = "60000000-0000-4000-8000-0000000000b1"; // imported into the team space
+    const NEWER = "60000000-0000-4000-8000-0000000000b2"; // imported into Workspace; mentions OLDER
+    const fixture: FakeNotionData = {
+      workspaceName: "Acme HQ",
+      search: [pageObj(OLDER, "Team only", WORKSPACE, { created_time: iso("01") }), pageObj(NEWER, "Everyone", WORKSPACE, { created_time: iso("02") })],
+      children: {
+        [NEWER]: [
+          blk("paragraph", "60000000-0000-4000-8000-0000000000f5", {
+            rich_text: [{ type: "mention", plain_text: "Team only", mention: { type: "page", page: { id: OLDER } }, annotations: {} }],
+          }),
+        ],
+      },
+    };
+    const first = await connect();
+    await runMigration(first, deps(fakeNotion(fixture, { token: TOKEN })), { roots: [{ notionId: OLDER, title: "Team only", target: { team: teamId } }] });
+    const second = await connect();
+    await runMigration(second, deps(fakeNotion(fixture, { token: TOKEN })), { roots: [{ notionId: NEWER, title: "Everyone", target: "workspace" }] });
+
+    const pages = await pagesByTitle();
+    const [doc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pages.get("Everyone")!.id));
+    const nodes = yDocStateToBlocks(doc!.state).flatMap((b: any) => b.content);
+    expect(nodes[0]).toMatchObject({ type: "link", href: `https://www.notion.so/${OLDER.replace(/-/g, "")}` });
+  });
+
+  // ── repair: run a finished migration again ──────────────────────────────────
+
+  /** The pages a run imported before the sub-page fix: the hub exists, its sub-pages don't, and its body links to Notion. */
+  async function breakLikeBeforeTheFix(hubId: string) {
+    const gone = await admin.select({ id: schema.page.id }).from(schema.page).where(and(eq(schema.page.organizationId, orgId), inArray(schema.page.title, ["Engineering guide", "Install ADB", "Pocket", "First row"])));
+    const goneIds = gone.map((p) => p.id);
+    await admin.delete(schema.externalRef).where(inArray(schema.externalRef.entityId, goneIds));
+    await admin.delete(schema.link).where(inArray(schema.link.toId, goneIds));
+    await admin.delete(schema.page).where(inArray(schema.page.id, goneIds));
+    await admin
+      .update(schema.ydocState)
+      .set({
+        state: Buffer.from(
+          blocksToYDocState([
+            { type: "paragraph", content: [{ type: "link", href: `https://www.notion.so/${GUIDE.replace(/-/g, "")}`, content: [{ type: "text", text: "Engineering guide", styles: {} }] }] },
+            { type: "paragraph", content: [{ type: "text", text: "Kept from before", styles: {} }] },
+          ]),
+        ),
+      })
+      .where(eq(schema.ydocState.pageId, hubId));
+  }
+
+  /** collab's edit, applied to the stored state (the collab route is tested in apps/collab). */
+  const applyInProcess = async ({ pageId, targets }: { pageId: string; targets: Record<string, RelinkTarget> }) => {
+    const [row] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pageId));
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, row!.state);
+    let replaced = 0;
+    doc.transact(() => {
+      replaced = relinkNotionLinks(doc.getXmlFragment(DOC_FRAGMENT), new Map(Object.entries(targets)));
+    });
+    await admin.update(schema.ydocState).set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)) }).where(eq(schema.ydocState.pageId, pageId));
+    return { replaced, mentionedPageIds: pageMentionIds(doc.getXmlFragment(DOC_FRAGMENT)) };
+  };
+
+  it("repairs an import made before the fix: runs again with the same pages, adds the missing sub-pages, and relinks", async () => {
+    const selection = { roots: [{ notionId: HUB, title: "Tech space", target: "workspace" }] };
+    const migrationId = await connect();
+    await runMigration(migrationId, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), selection);
+    const hubId = (await pagesByTitle()).get("Tech space")!.id;
+    await breakLikeBeforeTheFix(hubId);
+    await admin.delete(schema.importRun).where(eq(schema.importRun.organizationId, orgId));
+
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId));
+    await tickUntil(migrationId, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), (m) => m.state === "done" || m.state === "failed");
+    expect((await current(migrationId)).state).toBe("done");
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.counts).toMatchObject({ planned: 5, created: 4, skipped: 1 });
+
+    const pages = await pagesByTitle();
+    expect(pages.get("Tech space")!.id).toBe(hubId);
+    expect(pages.get("Engineering guide")!.parentPageId).toBe(hubId);
+    expect(pages.get("Install ADB")!.parentPageId).toBe(pages.get("Engineering guide")!.id);
+
+    // The skipped hub's content wasn't rewritten by the import; the relink the run queued fixes its link.
+    const relink = (await admin.select().from(schema.importRun).where(eq(schema.importRun.organizationId, orgId))).find((r) => (r.config as { via?: string }).via === "relink")!;
+    await runNotionRelinkTick({ adminDb: admin, withTenantAs: withAuthorizedTenant, applyRelink: applyInProcess, onlyIds: [relink.id] });
+    const [hubDoc] = await admin.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, hubId));
+    const blocks = yDocStateToBlocks(hubDoc!.state);
+    expect(blocks[0].content[0]).toMatchObject({ type: "mention", props: { pageId: pages.get("Engineering guide")!.id } });
+    expect(blocks[1].content[0].text).toBe("Kept from before");
+
+    // Only a finished migration runs again.
+    await expect(withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId))).resolves.toBeTruthy();
+    await expect(withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId))).rejects.toThrow(/finished/);
+  });
+
+  it("reports a skipped page whose sub-pages couldn't be listed, instead of finishing quietly without them", async () => {
+    const selection = { roots: [{ notionId: HUB, title: "Tech space", target: "workspace" }] };
+    const migrationId = await connect();
+    await runMigration(migrationId, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), selection);
+    const hubId = (await pagesByTitle()).get("Tech space")!.id;
+    await breakLikeBeforeTheFix(hubId);
+
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => rerunNotionMigration(tx, ctx, migrationId));
+    const failing = fakeNotion(unlistedFixture(), { token: TOKEN, failures: { [`GET /v1/blocks/${HUB}/children`]: { status: 500, remaining: Infinity } } });
+    await tickUntil(migrationId, deps(failing), (m) => m.state === "done" || m.state === "failed");
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.errors).toEqual([expect.objectContaining({ page: "Tech space", error: expect.stringContaining("Sub-pages not checked") })]);
+    expect((await pagesByTitle()).has("Engineering guide")).toBe(false);
+  });
+
+  it("lets another team admin re-run an import into the same team without duplicating it", async () => {
+    const otherAdminId = "test-notion-api-other-admin";
+    userIds.push(otherAdminId);
+    await admin.insert(schema.user).values({ id: otherAdminId, name: "Other admin", email: "notion-api-other@example.test" });
+    await admin.insert(schema.member).values({ id: id("mem"), organizationId: orgId, userId: otherAdminId, role: "member" });
+    await admin.insert(schema.teamMember).values({ id: `tmem-${teamId}-${otherAdminId}`, teamId, userId: otherAdminId, membershipKey: `${teamId}:${otherAdminId}`, role: "admin" });
+    const otherCtx: AuthContext = { userId: otherAdminId, organizationId: orgId };
+    const selection = { roots: [{ notionId: HUB, title: "Tech space", target: { team: teamId } }] };
+
+    const first = await connect();
+    await runMigration(first, deps(fakeNotion(unlistedFixture(), { token: TOKEN })), selection);
+    const before = await admin.select({ id: schema.page.id }).from(schema.page).where(eq(schema.page.organizationId, orgId));
+
+    const { migrationId: second } = await withAuthorizedTenant(otherCtx, (tx) => createNotionMigration(tx, otherCtx, { token: TOKEN, workspaceName: "" }));
+    const d = deps(fakeNotion(unlistedFixture(), { token: TOKEN }));
+    for (let i = 0; i < 50; i++) {
+      const m = await withAuthorizedTenant(otherCtx, (tx) => getNotionMigration(tx, second));
+      if (m!.state === "ready") break;
+      await runNotionMigrationTick(d, m!);
+    }
+    await withAuthorizedTenant(otherCtx, (tx) => saveNotionSelection(tx, otherCtx, second, selection));
+    const { importRunId } = await withAuthorizedTenant(otherCtx, (tx) => startNotionMigrationRun(tx, otherCtx, second));
+    for (let i = 0; i < 100; i++) {
+      const m = await withAuthorizedTenant(otherCtx, (tx) => getNotionMigration(tx, second));
+      if (m!.state === "done" || m!.state === "failed") break;
+      await runNotionMigrationTick(d, m!);
+    }
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.counts).toMatchObject({ planned: 5, created: 0, skipped: 5 });
+    expect(await admin.select({ id: schema.page.id }).from(schema.page).where(eq(schema.page.organizationId, orgId))).toHaveLength(before.length);
   });
 
   // ── inline databases ────────────────────────────────────────────────────────

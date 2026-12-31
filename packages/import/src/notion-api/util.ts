@@ -1,37 +1,7 @@
 import type { NotionIcon, NotionPropertyValue, NotionRichText } from "./types";
 
-const HEX32 = /^[0-9a-f]{32}$/;
-
-/**
- * A Notion id as the dashed lowercase UUID, whatever form it came in
- * (dashed or not, any case). Null when the string isn't an id. Every id the
- * importer compares (search results, mentions, block parents) goes through
- * this, so one page can't show up under two spellings.
- */
-export function normalizeNotionId(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const hex = raw.replace(/-/g, "").toLowerCase();
-  if (!HEX32.test(hex)) return null;
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-/** The Notion page id a notion.so URL points at (its slug's trailing id, or `?p=<id>`), or null for any other host. */
-export function notionIdFromUrl(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (!/(^|\.)notion\.so$/i.test(parsed.hostname)) return null;
-  const p = parsed.searchParams.get("p");
-  const fromParam = normalizeNotionId(p);
-  if (fromParam) return fromParam;
-  const path = parsed.pathname.replace(/-/g, "").toLowerCase();
-  const matches = [...path.matchAll(/(?<![0-9a-f])([0-9a-f]{32})(?![0-9a-f])/g)];
-  const last = matches.at(-1);
-  return last ? normalizeNotionId(last[1]) : null;
-}
+// The id and URL parsing is shared with the zip importer and the relink pass (packages/core/src/notion-url.ts).
+export { normalizeNotionId, notionIdFromUrl } from "@kompast/core/notion-url";
 
 /** Plain text of a rich text array. */
 export function richTextPlain(items: NotionRichText[] | null | undefined): string {

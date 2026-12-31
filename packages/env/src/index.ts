@@ -65,6 +65,10 @@ const schema = z.object({
 
   COLLAB_WS_URL: z.url(),
   COLLAB_INTERNAL_PORT: z.coerce.number().int().positive().default(1234),
+  // Where apps/worker reaches apps/collab's internal HTTP route (the Notion relink edits a page's live document there).
+  // Unset means the same host on COLLAB_INTERNAL_PORT, which fits `pnpm dev`; infra/docker-compose.yml points the worker
+  // container at the collab service. See collabInternalUrl().
+  COLLAB_INTERNAL_URL: blankAsUnset(z.url().optional()),
 
   // Dev-only Microsoft-Entra bypass (apps/web/src/lib/auth.ts) — a fixed
   // "dev-admin" account signed in with a password instead of a real Entra
@@ -156,3 +160,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   cached = parsed.data;
   return cached;
 }
+
+/** The base URL apps/worker calls apps/collab's internal routes on (COLLAB_INTERNAL_URL, else 127.0.0.1 on COLLAB_INTERNAL_PORT). */
+export function collabInternalUrl(env: Pick<Env, "COLLAB_INTERNAL_URL" | "COLLAB_INTERNAL_PORT">): string {
+  return (env.COLLAB_INTERNAL_URL ?? `http://127.0.0.1:${env.COLLAB_INTERNAL_PORT}`).replace(/\/+$/, "");
+}
+

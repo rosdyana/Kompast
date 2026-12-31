@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { adminDb, eq, schema } from "@kompast/db";
 import { loadEnv } from "@kompast/env";
-import { signCollabToken, FIRST_RANK } from "@kompast/core";
+import { signCollabToken, signInternalCollabToken, FIRST_RANK } from "@kompast/core";
 import { createCollabServer } from "../server";
 
 const PORT = 14173;
@@ -49,12 +49,12 @@ describe("collab server", () => {
   const server = createCollabServer(PORT);
   const orgId = "test-collab-org";
   const userId = "test-collab-user";
-  const pageIds = ["test-collab-page-persist", "test-collab-page-load", "test-collab-page-reject", "test-collab-page-mismatch"];
+  const pageIds = ["test-collab-page-persist", "test-collab-page-load", "test-collab-page-reject", "test-collab-page-mismatch", "test-collab-page-relink"];
 
   beforeAll(async () => {
     await server.listen();
 
-    await adminDb.delete(schema.ydocState).where(eq(schema.ydocState.pageId, pageIds[0]!));
+    for (const pageId of [...pageIds, "test-collab-page-absent"]) await adminDb.delete(schema.ydocState).where(eq(schema.ydocState.pageId, pageId));
     await adminDb.delete(schema.page).where(eq(schema.page.organizationId, orgId));
     await adminDb.delete(schema.user).where(eq(schema.user.id, userId));
     await adminDb.delete(schema.organization).where(eq(schema.organization.id, orgId));
@@ -186,5 +186,112 @@ describe("collab server", () => {
     } finally {
       provider.destroy();
     }
+  });
+
+  // ── internal relink route ────────────────────────────────────────────────────
+
+  const NOTION_HEX = "2388fca69d60814a94fbd146666634df";
+  const NOTION_ID = "2388fca6-9d60-814a-94fb-d146666634df";
+  const targets = { [NOTION_ID]: { pageId: "page_target", title: "Engineering Guideline", icon: null } };
+
+  /** A BlockNote-shaped doc: one paragraph, "See " + a link to the Notion page + " now". */
+  function seedLinkDoc(): Uint8Array {
+    const doc = new Y.Doc();
+    const group = new Y.XmlElement("blockGroup");
+    doc.getXmlFragment("document-store").insert(0, [group]);
+    const container = new Y.XmlElement("blockContainer");
+    container.setAttribute("id", "block-1");
+    group.insert(0, [container]);
+    const paragraph = new Y.XmlElement("paragraph");
+    container.insert(0, [paragraph]);
+    const text = new Y.XmlText();
+    paragraph.insert(0, [text]);
+    text.insert(0, "See ");
+    text.insert(4, "guide", { link: { href: `https://www.notion.so/${NOTION_HEX}` } });
+    // Explicitly unlinked: an insert right after a formatted run would otherwise take on its link.
+    text.insert(9, " now", { link: null });
+    return Y.encodeStateAsUpdate(doc);
+  }
+
+  function paragraphOf(doc: Y.Doc): Y.XmlElement {
+    const group = doc.getXmlFragment("document-store").get(0) as Y.XmlElement;
+    return (group.get(0) as Y.XmlElement).get(0) as Y.XmlElement;
+  }
+
+  async function relink(pageId: string, token: string, body: unknown = { pageId, targets }) {
+    const res = await fetch(`http://127.0.0.1:${PORT}/internal/notion-relink`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as { replaced?: number; mentionedPageIds?: string[]; error?: string } };
+  }
+
+  it("relinks a page that is open, keeping the editor's unsaved typing, and changes nothing the second time", async () => {
+    const pageId = "test-collab-page-relink";
+    await adminDb.insert(schema.ydocState).values({ pageId, state: Buffer.from(seedLinkDoc()) });
+    const doc = new Y.Doc();
+    const provider = connect(pageId, doc, signCollabToken({ userId, organizationId: orgId, pageId, role: "edit" }));
+    try {
+      expect(await waitForOutcome(provider)).toBe("synced");
+      // Typed in the browser, not saved yet when the relink arrives.
+      (paragraphOf(doc).get(0) as Y.XmlText).insert(0, "Please: ");
+
+      const token = signInternalCollabToken({ purpose: "notion-relink", userId, organizationId: orgId, pageId });
+      const first = await relink(pageId, token);
+      expect(first).toEqual({ status: 200, body: { replaced: 1, mentionedPageIds: ["page_target"] } });
+
+      // The open editor receives the mention, and still has what was typed.
+      for (let i = 0; i < 40 && paragraphOf(doc).length < 3; i++) await new Promise((r) => setTimeout(r, 50));
+      const nodes = paragraphOf(doc).toArray();
+      expect((nodes[0] as Y.XmlText).toString()).toBe("Please: See ");
+      expect((nodes[1] as Y.XmlElement).nodeName).toBe("mention");
+      expect((nodes[1] as Y.XmlElement).getAttribute("pageId")).toBe("page_target");
+      expect((nodes[2] as Y.XmlText).toString()).toBe(" now");
+
+      // Stored with both changes, and the page as it was before the relink is in its history.
+      server.hocuspocus.flushPendingStores();
+      let stored: Y.Doc | null = null;
+      for (let i = 0; i < 40; i++) {
+        const [row] = await adminDb.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, pageId));
+        const candidate = new Y.Doc();
+        Y.applyUpdate(candidate, row!.state);
+        if (paragraphOf(candidate).length === 3 && (paragraphOf(candidate).get(0) as Y.XmlText).toString().startsWith("Please")) {
+          stored = candidate;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(stored).not.toBeNull();
+      const versions = await adminDb.select().from(schema.pageVersion).where(eq(schema.pageVersion.pageId, pageId));
+      expect(versions.length).toBeGreaterThanOrEqual(1);
+
+      expect(await relink(pageId, signInternalCollabToken({ purpose: "notion-relink", userId, organizationId: orgId, pageId }))).toEqual({
+        status: 200,
+        body: { replaced: 0, mentionedPageIds: ["page_target"] },
+      });
+    } finally {
+      provider.destroy();
+      await adminDb.delete(schema.pageVersion).where(eq(schema.pageVersion.pageId, pageId));
+    }
+  });
+
+  it("refuses a browser collab token, a token for another page, and a page that doesn't exist", async () => {
+    const pageId = "test-collab-page-relink";
+    const browserToken = signCollabToken({ userId, organizationId: orgId, pageId, role: "full" });
+    expect((await relink(pageId, browserToken)).status).toBe(401);
+    expect((await relink(pageId, "not-a-token")).status).toBe(401);
+
+    const otherPage = signInternalCollabToken({ purpose: "notion-relink", userId, organizationId: orgId, pageId: "test-collab-page-load" });
+    expect((await relink(pageId, otherPage)).status).toBe(403);
+
+    const absent = "test-collab-page-absent";
+    expect((await relink(absent, signInternalCollabToken({ purpose: "notion-relink", userId, organizationId: orgId, pageId: absent }))).status).toBe(404);
+    // No empty document was created and stored for the missing page.
+    expect(await adminDb.select().from(schema.ydocState).where(eq(schema.ydocState.pageId, absent))).toHaveLength(0);
+
+    // The plain HTTP default still answers anything else.
+    const res = await fetch(`http://127.0.0.1:${PORT}/`);
+    expect(res.status).toBe(200);
   });
 });

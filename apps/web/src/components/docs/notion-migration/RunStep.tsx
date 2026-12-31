@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@kompast/ui/Button";
 import { Spinner } from "@kompast/ui/EmptyState";
 import { useTranslation } from "@kompast/i18n";
-import { getNotionImportReportFn, rediscoverNotionFn, retryNotionMigrationFn, updateNotionTokenFn, type NotionImportReport } from "@/lib/server-fns/notion-migration";
+import { getNotionImportReportFn, rediscoverNotionFn, rerunNotionMigrationFn, retryNotionMigrationFn, updateNotionTokenFn, type NotionImportReport } from "@/lib/server-fns/notion-migration";
 import { TokenField, type MigrationView } from "./shared";
 
 interface RunStepProps {
@@ -65,7 +65,12 @@ export function RunStep({ migration, busy, onAct, onOpen }: RunStepProps) {
           <h3 className="type-headline">{t("notionMigration.run.done")}</h3>
         </div>
         {report ? <ReportBlock report={report} /> : <Spinner size={14} />}
-        <div className="flex justify-end gap-2">
+        <p className="type-small text-text-2">{t("notionMigration.run.repairHint")}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          {/* Same selection, no rescan: creates what's missing, leaves what exists, then fixes the links to Notion. */}
+          <Button variant="secondary" onClick={() => onAct(() => rerunNotionMigrationFn({ data: { id: migration.id } }))} disabled={busy || !migration.hasToken}>
+            {t("notionMigration.run.repair")}
+          </Button>
           {/* Re-scans Notion and goes back to the picker. Pages already imported are skipped on the next run. */}
           <Button variant="secondary" onClick={() => onAct(() => rediscoverNotionFn({ data: { id: migration.id } }))} disabled={busy || !migration.hasToken}>
             {t("notionMigration.run.importMore")}

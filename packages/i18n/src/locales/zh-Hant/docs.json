@@ -205,6 +205,19 @@
     "problems": "部分頁面發生問題：",
     "open": "開啟匯入的頁面"
   },
+  "notionRelink": {
+    "choose": "修正指向 Notion 的連結",
+    "chooseHint": "把仍指向 Notion 的連結，改成指向已匯入此處的頁面。",
+    "intro": "頁面中仍指向 Notion 的連結，會換成指向匯入後的 Kompast 頁面。只會連到匯入同一空間或 Workspace 的頁面。有人正在開啟的頁面會即時更新，每個被修改的頁面都會在歷史紀錄中保留舊版本。",
+    "start": "修正連結",
+    "running": "正在修正連結…此作業在背景執行，可以關閉此對話框。",
+    "replaced": "已修正連結：{{count}} 個，共 {{pages}} 個頁面",
+    "left": "仍指向 Notion 的連結（頁面尚未匯入 Kompast）：{{count}} 個",
+    "notEditable": "含有連結但你無法編輯的頁面，未變更：{{count}} 個",
+    "leftHeading": "仍指向 Notion。匯入這些頁面後，再執行一次：",
+    "errorsHeading": "無法修改的頁面（維持原樣）：",
+    "failed": "修正連結失敗：{{message}}"
+  },
   "notionMigration": {
     "title": "連接 Notion",
     "subtitle": "將 Notion 工作區的頁面複製到 Kompast。",
@@ -322,6 +335,8 @@
       "moreProblems": "…另有 {{count}} 項未列出。",
       "open": "開啟已匯入的頁面",
       "importMore": "匯入更多頁面",
+      "repair": "修復",
+      "repairHint": "子頁面缺漏，或連結仍指向 Notion？修復會以相同頁面再次執行此匯入：補上缺少的頁面，保留既有頁面不變，再修正連結。",
       "openDocs": "前往文件",
       "retry": "重試",
       "updateToken": "更新密鑰",

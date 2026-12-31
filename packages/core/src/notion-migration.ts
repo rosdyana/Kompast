@@ -196,6 +196,26 @@ export async function saveNotionSelection(tx: Tx, ctx: AuthContext, migrationId:
 export async function startNotionMigrationRun(tx: Tx, ctx: AuthContext, migrationId: string): Promise<{ importRunId: string }> {
   const row = await loadOwnedRow(tx, ctx, migrationId);
   if (row.state !== "ready") throw new Error(`Cannot start a Notion import while the migration is "${row.state}"`);
+  return startRun(tx, ctx, row);
+}
+
+/**
+ * Runs a finished migration again with the same selection and targets, without
+ * a new scan: the plan reads every page's body, so sub-pages added or missed
+ * since discovery are found anyway. Pages already imported are skipped (their
+ * content untouched), the missing ones are created, and the finished run
+ * queues "fix links to Notion" for each target space, which repairs links in
+ * the skipped pages too. Only from "done", with the token still stored.
+ */
+export async function rerunNotionMigration(tx: Tx, ctx: AuthContext, migrationId: string): Promise<{ importRunId: string }> {
+  const row = await loadOwnedRow(tx, ctx, migrationId);
+  if (row.state !== "done") throw new Error(`Only a finished Notion import can be run again (this one is "${row.state}")`);
+  if (!row.discovery) throw new Error("This migration has no page list. Scan Notion again, then pick the pages");
+  return startRun(tx, ctx, row);
+}
+
+async function startRun(tx: Tx, ctx: AuthContext, row: NotionMigrationRow): Promise<{ importRunId: string }> {
+  const migrationId = row.id;
   if (!row.tokenEncrypted) throw new Error("This migration has no Notion token. Enter it again to continue");
   const selection = row.selection ? parseNotionSelection(row.selection) : { roots: [] };
   if (selection.roots.length === 0) throw new Error("Select at least one page to import");

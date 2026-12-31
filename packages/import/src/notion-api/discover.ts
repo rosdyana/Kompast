@@ -84,7 +84,7 @@ function parentRefOf(parent: NotionParent | undefined): NotionParentRef {
   }
 }
 
-function schemaOf(properties: NotionDataSource["properties"]): { name: string; type: string }[] {
+export function schemaOf(properties: NotionDataSource["properties"]): { name: string; type: string }[] {
   const entries = Object.entries(properties ?? {}).map(([name, prop]) => ({ name, type: prop.type }));
   // Stable sort: the title property first, the rest in schema order.
   return entries.sort((a, b) => Number(b.type === "title") - Number(a.type === "title"));

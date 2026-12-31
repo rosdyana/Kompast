@@ -1,4 +1,4 @@
-import type { NotionBlock, NotionDatabase, NotionPage, NotionSearchResult, NotionUser } from "../notion-api/types";
+import type { NotionBlock, NotionDatabase, NotionDataSource, NotionPage, NotionSearchResult, NotionUser } from "../notion-api/types";
 
 /**
  * A small fake of the Notion API, keyed by method and path, for the Notion API
@@ -13,6 +13,8 @@ export interface FakeNotionData {
   search?: NotionSearchResult[];
   pages?: Record<string, NotionPage>;
   databases?: Record<string, NotionDatabase>;
+  /** GET /data_sources/:id (a data source with its schema). */
+  dataSources?: Record<string, NotionDataSource>;
   /** Children of a page or block, keyed by the parent's id. */
   children?: Record<string, NotionBlock[]>;
   /** The block itself (GET /blocks/:id), for block-parent lookups. */
@@ -109,6 +111,11 @@ export function fakeNotion(data: FakeNotionData, options: FakeNotionOptions = {}
     if (method === "GET" && dbMatch) {
       const db = data.databases?.[dbMatch[1]!];
       return db ? json(200, db) : json(404, errorBody(404, "object_not_found", "Could not find database."));
+    }
+    const dsMatch = /^\/data_sources\/([^/]+)$/.exec(path);
+    if (method === "GET" && dsMatch) {
+      const ds = data.dataSources?.[dsMatch[1]!];
+      return ds ? json(200, ds) : json(404, errorBody(404, "object_not_found", "Could not find data source."));
     }
     const queryMatch = /^\/data_sources\/([^/]+)\/query$/.exec(path);
     if (method === "POST" && queryMatch) {
