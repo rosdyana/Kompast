@@ -43,13 +43,14 @@ export function targetFromValue(value: string): NotionTargetChoice {
   return { team: value.replace(/^team:/, "") };
 }
 
-export type MigrationState = "draft" | "discovering" | "ready" | "running" | "done" | "failed";
+export type MigrationState = "draft" | "discovering" | "ready" | "running" | "paused" | "done" | "failed";
 
 const STATE_TONE: Record<MigrationState, BadgeTone> = {
   draft: "neutral",
   discovering: "accent",
   ready: "indigo",
   running: "accent",
+  paused: "amber",
   done: "green",
   failed: "danger",
 };

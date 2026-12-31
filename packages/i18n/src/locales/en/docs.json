@@ -257,6 +257,7 @@
       "discovering": "Reading Notion",
       "ready": "Ready to pick",
       "running": "Migrating",
+      "paused": "Stopped",
       "done": "Done",
       "failed": "Failed"
     },
@@ -315,6 +316,11 @@
     },
     "run": {
       "running": "Migration running",
+      "stop": "Stop",
+      "stopping": "Stopping…",
+      "paused": "Import stopped",
+      "pausedHint": "Progress is kept. Resume continues where it stopped; pages already imported stay as they are.",
+      "resume": "Resume",
       "done": "Migration finished",
       "failed": "Migration stopped",
       "waiting": "Waiting for the worker to pick it up…",

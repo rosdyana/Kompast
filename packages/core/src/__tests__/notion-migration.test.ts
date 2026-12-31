@@ -11,7 +11,9 @@ import {
   listNotionMigrations,
   markNotionMigrationDone,
   markNotionMigrationFailed,
+  pauseNotionMigration,
   renewNotionMigrationLease,
+  resumeNotionMigration,
   requestNotionDiscovery,
   retryNotionMigration,
   releaseNotionMigrationLease,
@@ -190,7 +192,7 @@ describe("Notion migration record (core)", () => {
 
   it("renewing and releasing the worker lease round-trips through the admin connection", async () => {
     const migrationId = await connect();
-    expect(await renewNotionMigrationLease(admin, migrationId, null, 60_000)).toBe(true);
+    expect((await renewNotionMigrationLease(admin, migrationId, null, 60_000)).held).toBe(true);
     const [held] = await admin.select().from(schema.notionMigration).where(eq(schema.notionMigration.id, migrationId));
     expect(held!.leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now());
     await releaseNotionMigrationLease(admin, migrationId, null);
@@ -209,7 +211,7 @@ describe("Notion migration record (core)", () => {
     expect(fresh.leaseOwner).toBeTruthy();
     expect(fresh.leaseOwner).not.toBe(stale.leaseOwner);
 
-    expect(await renewNotionMigrationLease(admin, migrationId, stale.leaseOwner)).toBe(false);
+    expect((await renewNotionMigrationLease(admin, migrationId, stale.leaseOwner)).held).toBe(false);
     expect(await withAuthorizedTenant(creatorCtx, (tx) => updateNotionMigrationCursor(tx, migrationId, { step: "stale" }, {}, stale.leaseOwner))).toBe(false);
     expect(await withAuthorizedTenant(creatorCtx, (tx) => markNotionMigrationDone(tx, migrationId, stale.leaseOwner))).toBe(false);
     expect(await markNotionMigrationFailed(admin, migrationId, "stale", stale.leaseOwner)).toBe(false);
@@ -220,10 +222,63 @@ describe("Notion migration record (core)", () => {
     expect(row!.leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now());
 
     // The current holder still can.
-    expect(await renewNotionMigrationLease(admin, migrationId, fresh.leaseOwner)).toBe(true);
+    expect((await renewNotionMigrationLease(admin, migrationId, fresh.leaseOwner)).held).toBe(true);
     expect(await withAuthorizedTenant(creatorCtx, (tx) => updateNotionMigrationCursor(tx, migrationId, { step: "fresh" }, {}, fresh.leaseOwner))).toBe(true);
     await releaseNotionMigrationLease(admin, migrationId, fresh.leaseOwner);
     const [after] = await admin.select().from(schema.notionMigration).where(eq(schema.notionMigration.id, migrationId));
     expect(after).toMatchObject({ leaseExpiresAt: null, leaseOwner: null, cursor: { step: "fresh" } });
+  });
+
+  /** A migration with a started run. */
+  async function running(): Promise<{ migrationId: string; importRunId: string }> {
+    const migrationId = await connect();
+    await discover(migrationId);
+    await withAuthorizedTenant(creatorCtx, (tx) => saveNotionSelection(tx, creatorCtx, migrationId, root("p1", "private")));
+    const { importRunId } = await withAuthorizedTenant(creatorCtx, (tx) => startNotionMigrationRun(tx, creatorCtx, migrationId));
+    return { migrationId, importRunId };
+  }
+
+  const pause = (migrationId: string) => withAuthorizedTenant(creatorCtx, (tx) => pauseNotionMigration(tx, creatorCtx, migrationId));
+  const resume = (migrationId: string) => withAuthorizedTenant(creatorCtx, (tx) => resumeNotionMigration(tx, creatorCtx, migrationId));
+  const rowOf = async (migrationId: string) => (await admin.select().from(schema.notionMigration).where(eq(schema.notionMigration.id, migrationId)))[0]!;
+
+  it("a running migration can be stopped and resumed in the same run; a stopped one isn't claimed", async () => {
+    const { migrationId, importRunId } = await running();
+    await withAuthorizedTenant(creatorCtx, (tx) => updateNotionMigrationCursor(tx, migrationId, { walk: 3 }, {}));
+    await expect(resume(migrationId)).rejects.toThrow(/Only a stopped Notion import can be resumed \(this one is "running"\)/);
+    await expect(withAuthorizedTenant(otherCtx, (tx) => pauseNotionMigration(tx, otherCtx, migrationId))).rejects.toThrow(/not found/);
+
+    await pause(migrationId);
+    expect(await rowOf(migrationId)).toMatchObject({ state: "paused", cursor: { walk: 3 }, importRunId, leaseExpiresAt: null });
+    expect(await claimNotionMigrations(admin, 60_000, [migrationId])).toEqual([]);
+    await expect(
+      withAuthorizedTenant(creatorCtx, (tx) => updateNotionMigrationToken(tx, creatorCtx, migrationId, { token: "new", workspaceName: "" })),
+    ).rejects.toThrow(/Cannot change the token while the migration is "paused"/);
+
+    await resume(migrationId);
+    expect(await rowOf(migrationId)).toMatchObject({ state: "running", cursor: { walk: 3 }, importRunId, error: null });
+
+    await withAuthorizedTenant(creatorCtx, (tx) => markNotionMigrationDone(tx, migrationId));
+    await expect(pause(migrationId)).rejects.toThrow(/Only a running Notion import can be stopped \(this one is "done"\)/);
+    expect((await rowOf(migrationId)).state).toBe("done");
+  });
+
+  it("a stopped migration can be deleted once its lease is free, and its import run is marked failed", async () => {
+    const { migrationId, importRunId } = await running();
+    await claimNotionMigrations(admin, 60_000, [migrationId]);
+    await pause(migrationId);
+    expect(await withAuthorizedTenant(creatorCtx, (tx) => getNotionMigration(tx, migrationId))).toMatchObject({ state: "paused", leaseHeld: true });
+
+    const remove = () => withAuthorizedTenant(creatorCtx, (tx) => deleteNotionMigration(tx, creatorCtx, migrationId));
+    await expect(remove()).rejects.toThrow(/still stopping/);
+
+    const { leaseOwner } = await rowOf(migrationId);
+    await releaseNotionMigrationLease(admin, migrationId, leaseOwner);
+    expect(await withAuthorizedTenant(creatorCtx, (tx) => getNotionMigration(tx, migrationId))).toMatchObject({ leaseHeld: false });
+    await remove();
+
+    expect(await rowOf(migrationId)).toBeUndefined();
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run).toMatchObject({ status: "failed", errors: [{ error: "Stopped and deleted before it finished" }] });
   });
 });

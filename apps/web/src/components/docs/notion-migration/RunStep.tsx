@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@kompast/ui/Button";
 import { Spinner } from "@kompast/ui/EmptyState";
 import { useTranslation } from "@kompast/i18n";
-import { getNotionImportReportFn, rediscoverNotionFn, rerunNotionMigrationFn, retryNotionMigrationFn, updateNotionTokenFn, type NotionImportReport } from "@/lib/server-fns/notion-migration";
+import { getNotionImportReportFn, pauseNotionMigrationFn, rediscoverNotionFn, rerunNotionMigrationFn, resumeNotionMigrationFn, retryNotionMigrationFn, updateNotionTokenFn, type NotionImportReport } from "@/lib/server-fns/notion-migration";
 import { TokenField, type MigrationView } from "./shared";
 
 interface RunStepProps {
@@ -29,8 +29,9 @@ interface Progress {
 const PHASES = ["plan", "create", "users", "content"] as const;
 
 /**
- * Step 5: the run. Polls (the wizard does) while running, shows the report
- * when done, and offers Retry or a new token when it stopped.
+ * Step 5: the run. Polls (the wizard does) while running, offers Stop and
+ * Resume, shows the report when done, and offers Retry or a new token when it
+ * failed.
  */
 export function RunStep({ migration, busy, onAct, onOpen }: RunStepProps) {
   const { t } = useTranslation("docs");
@@ -56,7 +57,25 @@ export function RunStep({ migration, busy, onAct, onOpen }: RunStepProps) {
     };
   }, [migration.id, state]);
 
-  if (state === "running") return <RunProgress migration={migration} />;
+  if (state === "running") return <RunProgress migration={migration} busy={busy} onAct={onAct} />;
+
+  if (state === "paused") {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2.5">
+          {migration.leaseHeld && <Spinner size={16} />}
+          <h3 className="type-headline">{t(migration.leaseHeld ? "notionMigration.run.stopping" : "notionMigration.run.paused")}</h3>
+        </div>
+        <p className="type-small text-text-2">{t("notionMigration.run.pausedHint")}</p>
+        <ProgressCounts migration={migration} />
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="primary" onClick={() => onAct(() => resumeNotionMigrationFn({ data: { id: migration.id } }))} disabled={busy || !migration.hasToken}>
+            {t("notionMigration.run.resume")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (state === "done") {
     return (
@@ -128,13 +147,32 @@ export function RunStep({ migration, busy, onAct, onOpen }: RunStepProps) {
   return null;
 }
 
-/** The progress panel while the worker runs the migration. */
-function RunProgress({ migration }: { migration: MigrationView }) {
-  const { t } = useTranslation("docs");
+/** The runner's progress, with the phase checked against the ones the wizard names. */
+function progressView(migration: MigrationView) {
   const p = (migration.progress ?? {}) as unknown as Progress;
   const phase = (PHASES as readonly string[]).includes(p.phase ?? "") ? (p.phase as (typeof PHASES)[number]) : null;
-  const total = p.contentTotal ?? 0;
-  const done = p.contentDone ?? 0;
+  return { p, phase, total: p.contentTotal ?? 0, done: p.contentDone ?? 0 };
+}
+
+/** The counts so far, shown while the run goes and after it's stopped. */
+function ProgressCounts({ migration }: { migration: MigrationView }) {
+  const { t } = useTranslation("docs");
+  const { p, phase, total, done } = progressView(migration);
+  return (
+    <ul className="flex flex-col gap-1 text-[13.5px] text-text-2">
+      {p.created !== undefined && <li>{t("notionMigration.run.created", { count: p.created })}</li>}
+      {p.skipped !== undefined && p.skipped > 0 && <li>{t("notionMigration.run.skipped", { count: p.skipped })}</li>}
+      {phase === "content" && <li>{t("notionMigration.run.contentProgress", { done, total })}</li>}
+      {p.assetsUploaded !== undefined && p.assetsUploaded > 0 && <li>{t("notionMigration.run.assets", { count: p.assetsUploaded })}</li>}
+      {p.errors !== undefined && p.errors > 0 && <li className="text-danger">{t("notionMigration.run.errors", { count: p.errors })}</li>}
+    </ul>
+  );
+}
+
+/** The progress panel while the worker runs the migration. */
+function RunProgress({ migration, busy, onAct }: Pick<RunStepProps, "migration" | "busy" | "onAct">) {
+  const { t } = useTranslation("docs");
+  const { phase, total, done } = progressView(migration);
   const percent = phase === "content" && total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
 
   return (
@@ -151,13 +189,12 @@ function RunProgress({ migration }: { migration: MigrationView }) {
           <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
         )}
       </div>
-      <ul className="flex flex-col gap-1 text-[13.5px] text-text-2">
-        {p.created !== undefined && <li>{t("notionMigration.run.created", { count: p.created })}</li>}
-        {p.skipped !== undefined && p.skipped > 0 && <li>{t("notionMigration.run.skipped", { count: p.skipped })}</li>}
-        {phase === "content" && <li>{t("notionMigration.run.contentProgress", { done, total })}</li>}
-        {p.assetsUploaded !== undefined && p.assetsUploaded > 0 && <li>{t("notionMigration.run.assets", { count: p.assetsUploaded })}</li>}
-        {p.errors !== undefined && p.errors > 0 && <li className="text-danger">{t("notionMigration.run.errors", { count: p.errors })}</li>}
-      </ul>
+      <ProgressCounts migration={migration} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" onClick={() => onAct(() => pauseNotionMigrationFn({ data: { id: migration.id } }))} disabled={busy}>
+          {t("notionMigration.run.stop")}
+        </Button>
+      </div>
     </div>
   );
 }

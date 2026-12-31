@@ -5,9 +5,11 @@ import {
   DOC_FRAGMENT,
   getNotionMigration,
   pageMentionIds,
+  pauseNotionMigration,
   relinkNotionLinks,
   rerunNotionMigration,
   requestNotionDiscovery,
+  resumeNotionMigration,
   saveNotionSelection,
   startNotionMigrationRun,
   withAuthorizedTenant,
@@ -444,6 +446,50 @@ describe("Notion API migration runner (real Postgres, fake Notion)", () => {
     const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, second.importRunId));
     expect(run!.counts).toMatchObject({ created: 0, skipped: 9 });
     expect((await current(migrationId)).state).toBe("done");
+  });
+
+  it("stops while planning, keeps the walk position, and finishes the same run after Resume", async () => {
+    const fake = fakeNotion(notionFixture(), { token: TOKEN });
+    const migrationId = await connect();
+    let stopOnRootRead = false;
+    const d = deps(fake, {
+      fetch: async (input, init) => {
+        // Presses Stop while the plan reads the first root's body.
+        if (stopOnRootRead && String(input instanceof Request ? input.url : input).includes(`/blocks/${R}/children`)) {
+          stopOnRootRead = false;
+          await withAuthorizedTenant(ctx, (tx) => pauseNotionMigration(tx, ctx, migrationId));
+        }
+        return fake.fetch(input, init);
+      },
+    });
+    await tickUntil(migrationId, d, (m) => m.state === "ready");
+    await withAuthorizedTenant(ctx, (tx) => saveNotionSelection(tx, ctx, migrationId, SELECTION(teamId)));
+    const { importRunId } = await withAuthorizedTenant(ctx, (tx) => startNotionMigrationRun(tx, ctx, migrationId));
+
+    stopOnRootRead = true;
+    await runNotionMigrationTick(d, await current(migrationId));
+
+    const stopped = await current(migrationId);
+    expect(stopped).toMatchObject({ state: "paused", importRunId, leaseExpiresAt: null, leaseHeld: false });
+    const cursor = stopped.cursor as unknown as NotionMigrationCursor;
+    expect(cursor).toMatchObject({ phase: "plan", walk: 1 });
+    expect(cursor.items!.length).toBeGreaterThan(cursor.walk);
+    expect((await pagesByTitle()).size).toBe(0);
+
+    // A tick on a stopped migration does nothing.
+    await runNotionMigrationTick(d, stopped);
+    expect((await current(migrationId)).cursor).toEqual(stopped.cursor);
+
+    await withAuthorizedTenant(ctx, (tx) => resumeNotionMigration(tx, ctx, migrationId));
+    await tickUntil(migrationId, d, (m) => m.state === "done" || m.state === "failed");
+    expect(await current(migrationId)).toMatchObject({ state: "done", importRunId });
+    const [run] = await admin.select().from(schema.importRun).where(eq(schema.importRun.id, importRunId));
+    expect(run!.status).toBe("completed");
+    const pages = await admin.select().from(schema.page).where(eq(schema.page.organizationId, orgId));
+    expect(pages).toHaveLength((run!.counts as { created: number }).created);
+    expect(run!.counts).toMatchObject({ skipped: 0 });
+    const refs = await admin.select().from(schema.externalRef).where(eq(schema.externalRef.organizationId, orgId));
+    expect(new Set(refs.map((r) => r.sourceId)).size).toBe(refs.length);
   });
 
   it("resumes across many ticks when each tick only has time for one unit, and ends with the same pages", async () => {

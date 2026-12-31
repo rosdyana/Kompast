@@ -161,10 +161,12 @@ interface Env {
  * This tick's hold on the migration row. `owner` is the id the claim wrote into
  * lease_owner (null when the runner is driven without a claim, as in tests).
  * `lost` turns true once a renewal finds another tick holds the row.
+ * `stopRequested` is true while the last renewal found the migration paused.
  */
 interface Lease {
   owner: string | null;
   lost: boolean;
+  stopRequested: boolean;
 }
 
 /**
@@ -338,7 +340,7 @@ async function recordFailure(
  * the worker's loop keeps going for the other claimed migrations.
  */
 export async function runNotionMigrationTick(deps: NotionMigrationRunnerDeps, migration: NotionMigrationPublic): Promise<void> {
-  const lease: Lease = { owner: migration.leaseOwner ?? null, lost: false };
+  const lease: Lease = { owner: migration.leaseOwner ?? null, lost: false, stopRequested: false };
   // Keeps the lease alive while a unit is slow (a big page, Notion's rate limit, a retried request).
   const heartbeat = setInterval(() => {
     void renewLease(deps, migration.id, lease);
@@ -365,7 +367,9 @@ export async function runNotionMigrationTick(deps: NotionMigrationRunnerDeps, mi
 async function renewLease(deps: NotionMigrationRunnerDeps, migrationId: string, lease: Lease): Promise<void> {
   if (lease.lost) return;
   try {
-    if (!(await renewNotionMigrationLease(deps.adminDb, migrationId, lease.owner))) lease.lost = true;
+    const res = await renewNotionMigrationLease(deps.adminDb, migrationId, lease.owner);
+    if (!res.held) lease.lost = true;
+    else lease.stopRequested = res.state === "paused";
   } catch {
     // Retried by the next heartbeat or unit.
   }
@@ -441,6 +445,7 @@ async function runRun(deps: NotionMigrationRunnerDeps, migration: NotionMigratio
     cursor = outcome.cursor;
     await renewLease(deps, migration.id, lease);
     if (outcome.finished) return;
+    if (lease.stopRequested) return;
     if (Date.now() - started >= budgetMs) return;
   }
 }
@@ -660,6 +665,7 @@ async function planUnit(env: Env, c: NotionMigrationCursor): Promise<UnitOutcome
     if (items.length > MAX_NOTION_API_PAGES) throw new NotionPlanLimitError(items.length);
     await renewLease(deps, migration.id, env.lease);
     if (env.lease.lost) throw new NotionLeaseLostError();
+    if (env.lease.stopRequested) break;
     if (Date.now() - started >= budgetMs) break;
   }
   c.counts.planned = items.length;

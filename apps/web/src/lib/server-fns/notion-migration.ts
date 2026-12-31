@@ -9,10 +9,12 @@ import {
   listNotionMigrations,
   pageImportTargetKey,
   parseNotionSelection,
+  pauseNotionMigration,
   requestNotionDiscovery,
   requestNotionRelink,
   resolveExternalRef,
   rerunNotionMigration,
+  resumeNotionMigration,
   retryNotionMigration,
   saveNotionSelection,
   startNotionMigrationRun,
@@ -181,6 +183,24 @@ export const retryNotionMigrationFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const ctx = await requireAuthContext();
     return withAuthorizedTenant(ctx, (tx) => retryNotionMigration(tx, ctx, data.id));
+  });
+
+/** Stops a running migration after the unit in hand. */
+export const pauseNotionMigrationFn = createServerFn({ method: "POST" })
+  .validator(idSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    await withAuthorizedTenant(ctx, (tx) => pauseNotionMigration(tx, ctx, data.id));
+    return { ok: true } as const;
+  });
+
+/** Continues a stopped migration from where it stopped. */
+export const resumeNotionMigrationFn = createServerFn({ method: "POST" })
+  .validator(idSchema)
+  .handler(async ({ data }) => {
+    const ctx = await requireAuthContext();
+    await withAuthorizedTenant(ctx, (tx) => resumeNotionMigration(tx, ctx, data.id));
+    return { ok: true } as const;
   });
 
 /** Forgets the migration and its token. Imported pages stay where they are. */
