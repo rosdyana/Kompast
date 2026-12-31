@@ -1,4 +1,4 @@
-import type { NotionBlock, NotionDatabase, NotionList, NotionPage, NotionSearchResult, NotionUser } from "./types";
+import type { NotionBlock, NotionDatabase, NotionDataSource, NotionList, NotionPage, NotionSearchResult, NotionUser } from "./types";
 
 /**
  * A thin client for the Notion API: throttled to Notion's ~3 requests/second
@@ -86,6 +86,8 @@ export interface NotionClient {
   listUsers(cursor?: string | null): Promise<NotionList<NotionUser>>;
   search(cursor?: string | null): Promise<NotionList<NotionSearchResult>>;
   getDatabase(id: string): Promise<NotionDatabase>;
+  /** A data source with its schema. Used for a database discovery didn't list, whose columns aren't known yet. */
+  getDataSource(id: string): Promise<NotionDataSource>;
   getPage(id: string): Promise<NotionPage>;
   queryDataSource(id: string, cursor?: string | null): Promise<NotionList<NotionPage>>;
   getBlock(id: string): Promise<NotionBlock>;
@@ -240,6 +242,7 @@ export function createNotionClient(options: NotionClientOptions): NotionClient {
       return request<NotionList<NotionSearchResult>>("POST", "/search", body);
     },
     getDatabase: (id) => request<NotionDatabase>("GET", `/databases/${encodeURIComponent(id)}`),
+    getDataSource: (id) => request<NotionDataSource>("GET", `/data_sources/${encodeURIComponent(id)}`),
     getPage: (id) => request<NotionPage>("GET", `/pages/${encodeURIComponent(id)}`),
     queryDataSource: (id, cursor) => {
       const body: Record<string, unknown> = { page_size: PAGE_SIZE };

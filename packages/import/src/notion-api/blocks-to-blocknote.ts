@@ -300,6 +300,9 @@ function convertBlock(block: NotionBlockWithChildren, ctx: NotionConvertContext,
         return id ? [paragraphOf(linkNodes(notionUrl(id), "Linked Notion page"))] : [];
       }
       if (v.type === "database_id") {
+        // A database is imported as a page of its own, so a link to it resolves like a link to a page.
+        const ref = resolveRef(ctx, v.database_id);
+        if (ref) return [paragraphOf([mentionNode(ref)])];
         const id = normalizeNotionId(v.database_id);
         return id ? [paragraphOf(linkNodes(notionUrl(id), "Linked Notion database"))] : [];
       }

@@ -7,12 +7,14 @@ import {
   getNotionMigrationToken,
   markNotionMigrationDone,
   markNotionMigrationFailed,
+  notionLinkSpaceOf,
   pageImportTargetKey,
   parseNotionSelection,
   rankBetween,
   releaseNotionMigrationLease,
   renewNotionMigrationLease,
   resolveExternalRef,
+  resolveImportedNotionPages,
   saveNotionDiscovery,
   syncPageMentions,
   updateNotionMigrationCursor,
@@ -22,10 +24,11 @@ import {
   type AuthContext,
   type NotionMigrationPublic,
   type PageImportTarget,
+  type ResolvedNotionPage,
   type Tx,
 } from "@kompast/core";
 import { createNotionClient, DEFAULT_MAX_DOWNLOAD_BYTES, NotionApiError, type NotionClient } from "./client";
-import { discoverNotionWorkspace, MAX_DISCOVERY_RESULTS, type NotionNode } from "./discover";
+import { discoverNotionWorkspace, MAX_DISCOVERY_RESULTS, schemaOf, type NotionNode } from "./discover";
 import {
   databaseHasRowSubPages,
   indexDiscovery,
@@ -45,6 +48,7 @@ import {
   type InlineDatabase,
   type NotionBlockWithChildren,
   type NotionConvertContext,
+  type PageRef,
 } from "./blocks-to-blocknote";
 import type { NotionBlock, NotionDatabase, NotionPage, NotionUser } from "./types";
 import { displayTitle, emojiOf, normalizeNotionId, richTextPlain, titleOfProperties } from "./util";
@@ -514,6 +518,21 @@ async function refreshDatabaseItem(client: NotionClient, item: PlannedItem): Pro
   if (facts?.title) item.title = facts.title;
   const fresh = facts?.dataSourceIds ?? [];
   item.dataSourceIds = fresh.length > 0 ? fresh : (item.dataSourceIds ?? []);
+  // A database discovery didn't list (found through its child_database block) has no known columns: read them from its first data source.
+  if (!item.properties?.length && item.dataSourceIds.length > 0) {
+    const properties = await dataSourceSchemaOf(client, item.dataSourceIds[0]!);
+    if (properties.length > 0) item.properties = properties;
+  }
+}
+
+/** A data source's columns, title first. Empty when the read fails for a reason other than a fatal one. */
+async function dataSourceSchemaOf(client: NotionClient, dataSourceId: string): Promise<{ name: string; type: string }[]> {
+  try {
+    return schemaOf((await client.getDataSource(dataSourceId)).properties);
+  } catch (err) {
+    if (fatalMessage(err)) throw err;
+    return [];
+  }
 }
 
 /** The child_page and child_database blocks of a page, in the order they read in the page (toggles and columns included). Trashed blocks are left out. */
@@ -573,9 +592,12 @@ async function expandItem(env: Env, index: PlanIndex, item: PlannedItem, seen: S
     return out;
   }
 
+  // A row's body is read only when discovery saw sub-pages under its database: rows can number in the thousands, and a
+  // row sub-page that search missed is a known gap (docs/ENGINEERING-NOTES.md, "Notion (API)").
   if (item.kind === "row" && !(item.parentId && databaseHasRowSubPages(index, item.parentId))) return out;
-  // Discovery lists every shared page, so a page it shows no children for has no sub-page the blocks could name that the walk would need. Leaf pages cost no read.
-  if (item.kind === "page" && !index.children.has(item.id)) return out;
+  // A page's body is always read. Notion's search doesn't promise to list every shared page, so a page discovery
+  // shows no children for can still hold child_page blocks (seen with sub-pages laid out in columns): skipping the
+  // read dropped those sub-pages from the import and left their links pointing at Notion.
 
   const blocks = await listedOrNothing(() => subPageBlocks(client, item.id));
   for (const block of blocks) {
@@ -871,7 +893,7 @@ function discoveredNodeOf(migration: NotionMigrationPublic, notionId: string): N
 /**
  * An inline database's table content: its rows (not trashed, from each data
  * source, in the order they come back), with the schema the discovery snapshot
- * has. Null when the database isn't inline, can't be read, or has more than
+ * has (or, for a database discovery didn't list, its first data source's). Null when the database isn't inline, can't be read, or has more than
  * MAX_INLINE_DATABASE_ROWS rows. Those render as a link only.
  */
 async function inlineDatabaseOf(env: Env, databaseId: string): Promise<InlineDatabase | null> {
@@ -904,7 +926,11 @@ async function inlineDatabaseOf(env: Env, databaseId: string): Promise<InlineDat
     if (fatalMessage(err)) throw err;
     return null;
   }
-  return { properties: discoveredNodeOf(migration, databaseId)?.properties ?? [], rows };
+  let properties = discoveredNodeOf(migration, databaseId)?.properties ?? [];
+  // Not in the discovery snapshot: read the columns from the first data source, as the plan does for such a database.
+  const firstSource = normalizeNotionId(db.data_sources?.[0]?.id);
+  if (properties.length === 0 && firstSource) properties = await dataSourceSchemaOf(client, firstSource);
+  return { properties, rows };
 }
 
 /** Reads the inline databases a page's body shows (blocks in the trash are left out), into `into`, keyed by Notion id. */
@@ -951,11 +977,18 @@ async function prepareContent(env: Env, c: NotionMigrationCursor, item: NotionQu
   const inlineDatabases = new Map<string, InlineDatabase>();
   let assetsUploaded = 0;
 
+  // Pages outside this run's plan that an earlier run imported (same space, else Workspace), looked up after a first
+  // conversion pass names them. The converter stays synchronous and pure.
+  const earlier = new Map<string, PageRef>();
+  const missed = new Set<string>();
   const conv: NotionConvertContext = {
     inlineDatabase: (notionId) => inlineDatabases.get(notionId) ?? null,
     resolvePage: (notionId) => {
-      const ref = c.pages[notionId];
-      if (!ref) return null;
+      const ref = c.pages[notionId] ?? earlier.get(notionId);
+      if (!ref) {
+        missed.add(notionId);
+        return null;
+      }
       mentioned.add(ref.pageId);
       return { pageId: ref.pageId, title: ref.title, icon: ref.icon };
     },
@@ -966,7 +999,8 @@ async function prepareContent(env: Env, c: NotionMigrationCursor, item: NotionQu
     assetUrl: (blockId) => assets.get(normalizeNotionId(blockId) ?? blockId) ?? null,
   };
 
-  const leading: BlockNode[] = [];
+  let databaseRows: NotionPage[] | null = null;
+  let rowPage: NotionPage | null = null;
   let tree: NotionBlockWithChildren[] = [];
   let childOrder: string[] = [];
   if (item.kind === "database") {
@@ -974,13 +1008,9 @@ async function prepareContent(env: Env, c: NotionMigrationCursor, item: NotionQu
     for (const dataSourceId of item.dataSourceIds ?? []) rows.push(...(await allRows(client, dataSourceId)));
     // A database's rows are its children, in the order the data source returns them.
     childOrder = rows.flatMap((row) => normalizeNotionId(row.id) ?? []);
-    leading.push(databaseTable(item.properties ?? [], rows, conv));
+    databaseRows = rows;
   } else {
-    if (item.kind === "row") {
-      const row = await client.getPage(item.id);
-      const table = propertiesTable(row.properties, conv);
-      if (table) leading.push(table);
-    }
+    if (item.kind === "row") rowPage = await client.getPage(item.id);
     tree = await fetchBlockTree(client, item.id);
     childOrder = subPageOrder(tree);
     // The rows of inline databases, read before conversion (the converter stays pure). Their row pages are created in the create phase.
@@ -1007,8 +1037,33 @@ async function prepareContent(env: Env, c: NotionMigrationCursor, item: NotionQu
     }
   }
 
-  const converted = notionBlocksToBlockNote(tree, conv);
-  let blocks = [...leading, ...converted.blocks];
+  const convert = () => {
+    const leading: BlockNode[] = [];
+    if (databaseRows) leading.push(databaseTable(item.properties ?? [], databaseRows, conv));
+    if (rowPage) {
+      const table = propertiesTable(rowPage.properties, conv);
+      if (table) leading.push(table);
+    }
+    const converted = notionBlocksToBlockNote(tree, conv);
+    return { blocks: [...leading, ...converted.blocks], stats: converted.stats };
+  };
+  let converted = convert();
+  if (missed.size > 0) {
+    const found = await deps.withTenantAs(env.ctx, async (tx) => {
+      const [self] = await tx
+        .select({ projectId: schema.page.projectId, teamId: schema.page.teamId, privateOwnerId: schema.page.privateOwnerId })
+        .from(schema.page)
+        .where(eq(schema.page.id, pageId));
+      if (!self) return new Map<string, ResolvedNotionPage>();
+      return resolveImportedNotionPages(tx, env.migration.organizationId, missed, notionLinkSpaceOf(self));
+    });
+    if (found.size > 0) {
+      for (const [notionId, ref] of found) earlier.set(notionId, ref);
+      mentioned.clear();
+      converted = convert();
+    }
+  }
+  let blocks = converted.blocks;
   if (blocks.length === 0) blocks = [{ type: "paragraph", props: {}, content: [], children: [] }];
   return {
     state: deps.blocksToYDocState(blocks),

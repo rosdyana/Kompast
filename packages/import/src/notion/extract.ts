@@ -1,4 +1,5 @@
 import { unzipSync, strFromU8 } from "fflate";
+import { notionIdFromUrl } from "@kompast/core/notion-url";
 import type { NotionExport, NotionExportPage } from "./types";
 
 /** A sync, in-request import (like JIRA's) has to stop somewhere; past this, split the export (per top-level page). */
@@ -14,7 +15,6 @@ export interface NotionReadLimits {
 }
 
 const NOTION_ID = /^(.*?)\s*([0-9a-f]{32})$/i;
-const NOTION_URL_ID = /([0-9a-f]{32})(?:[?#]|$)/i;
 
 /**
  * Reads a Notion export zip. Workspace exports wrap the real content in a
@@ -232,14 +232,13 @@ export function resolveExportPath(fromPath: string, href: string): string | null
   return normalizePath(join(dirname(fromPath), decoded));
 }
 
-/** The Notion page an href points at: a relative link to another exported file, or a notion.so URL carrying a page id. */
+/** The Notion page an href points at: a relative link to another exported file, or a Notion URL (notion.so, notion.com, notion.site) carrying a page id. */
 export function linkedNotionId(exp: NotionExport, fromPath: string, href: string): string | null {
   const path = resolveExportPath(fromPath, href);
   if (path) return exp.pageIdByPath.get(path) ?? null;
-  if (/^https?:\/\/([a-z0-9-]+\.)?notion\.(so|site)\//i.test(href)) {
-    const id = NOTION_URL_ID.exec(href.replace(/-/g, ""))?.[1]?.toLowerCase();
-    return id && exp.pages.some((p) => p.notionId === id) ? id : null;
-  }
+  // The export names pages by their undashed id.
+  const id = notionIdFromUrl(href)?.replace(/-/g, "");
+  if (id) return exp.pages.some((p) => p.notionId === id) ? id : null;
   return null;
 }
 
