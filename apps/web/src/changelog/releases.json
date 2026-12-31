@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-31",
+    "items": [
+      {
+        "kind": "new",
+        "text": {
+          "en": "Import from Notion has a \"Fix links to Notion\" option: links in a docs space that still point at Notion become links to the imported Kompast pages, even while people have those pages open.",
+          "id": "Impor dari Notion kini punya opsi \"Perbaiki tautan ke Notion\": tautan di sebuah ruang dokumen yang masih mengarah ke Notion diubah menjadi tautan ke halaman Kompast hasil impor, bahkan saat halaman itu sedang dibuka orang lain.",
+          "zh-Hant": "從 Notion 匯入新增「修正指向 Notion 的連結」選項：文件空間中仍指向 Notion 的連結，會改為指向匯入後的 Kompast 頁面，即使有人正開著這些頁面也可以進行。"
+        }
+      },
+      {
+        "kind": "new",
+        "text": {
+          "en": "A finished Notion import can be repaired: it runs again with the same selection, creates any sub-pages that were missed, and fixes the links in pages it already imported.",
+          "id": "Impor Notion yang sudah selesai kini bisa diperbaiki: impor dijalankan ulang dengan pilihan yang sama, membuat sub-halaman yang terlewat, dan memperbaiki tautan di halaman yang sudah diimpor.",
+          "zh-Hant": "已完成的 Notion 匯入現在可以修復：會以相同的選擇重新執行，建立先前遺漏的子頁面，並修正已匯入頁面中的連結。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Notion import no longer misses sub-pages (for example sub-pages laid out in columns), and recognizes more kinds of Notion links, including notion.com and notion.site links.",
+          "id": "Impor Notion tidak lagi melewatkan sub-halaman (misalnya sub-halaman yang disusun dalam kolom), dan mengenali lebih banyak jenis tautan Notion, termasuk tautan notion.com dan notion.site.",
+          "zh-Hant": "Notion 匯入不再遺漏子頁面（例如以欄位排列的子頁面），並能辨識更多種類的 Notion 連結，包括 notion.com 與 notion.site 連結。"
+        }
+      },
+      {
+        "kind": "fixed",
+        "text": {
+          "en": "Ticking a row checkbox in a table view or the Sprint Hub review table shows the tick right away, instead of on the previously ticked row.",
+          "id": "Mencentang checkbox baris di tampilan tabel atau tabel Review Sprint Hub kini langsung menampilkan centangnya, bukan muncul di baris yang dicentang sebelumnya.",
+          "zh-Hant": "在表格檢視或 Sprint Hub 檢閱表格中勾選列的核取方塊時，會立即顯示勾選，而不是出現在前一個勾選的列上。"
+        }
+      },
+      {
+        "kind": "improved",
+        "text": {
+          "en": "The Docs tab of a project uses the full page width, lined up with the project header and tabs.",
+          "id": "Tab Dokumen di project kini memakai lebar halaman penuh, sejajar dengan header dan tab project.",
+          "zh-Hant": "專案的「文件」分頁現在使用完整頁面寬度，與專案標題和分頁對齊。"
+        }
+      }
+    ],
+    "maintenance": 0
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-30",
     "items": [
