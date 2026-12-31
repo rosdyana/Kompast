@@ -255,11 +255,9 @@ function TableRow({
           type="checkbox"
           checked={selected}
           aria-label={t("tableEdit.selectRow", { key: issueKey })}
-          onClick={(e) => {
-            e.preventDefault();
-            onToggleSelect(e.shiftKey);
-          }}
-          onChange={() => {}}
+          // No preventDefault on click: a cancelled click makes the browser undo the tick after React drew it, so the box
+          // showed the previous state until the next render. onChange fires from the click, which carries shiftKey.
+          onChange={(e) => onToggleSelect((e.nativeEvent as MouseEvent).shiftKey === true)}
           className={cn("cursor-pointer align-middle", !selected && "opacity-40 group-hover/row:opacity-100 focus-visible:opacity-100")}
         />
       </td>
